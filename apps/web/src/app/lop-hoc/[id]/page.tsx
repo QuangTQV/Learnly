@@ -5,6 +5,8 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { DAY_LABELS, DISPUTE_TYPES, LABELS, minuteToHHMM, vnDateIso } from '@learnly/shared';
 import { FreeSlotPicker } from '@/components/domain';
+import { AiSessionNote } from '@/components/pages/ai-helpers';
+import { ProgressReportSection, SharedDocsSection } from '@/components/pages/class-ai';
 import { RequireAuth } from '@/components/require-auth';
 import { Alert, Avatar, Badge, Button, ButtonLink, Container, Empty, Field, Modal, PageHeader, Spinner, StarInput, Stars } from '@/components/ui';
 import { post } from '@/lib/api';
@@ -144,6 +146,8 @@ function EngagementPage() {
             <h2 className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 font-semibold"><BookOpen className="h-4 w-4" /> Nhật ký học tập</h2>
             {history.length ? <div className="divide-y divide-slate-100">{history.map(sessionRow)}</div> : <p className="p-4 text-sm text-slate-500">Sau mỗi buổi, gia sư sẽ ghi lại nội dung đã dạy và bài tập về nhà tại đây.</p>}
           </section>
+          <ProgressReportSection engagementId={e.id} isTutor={isTutor} />
+          <SharedDocsSection engagementId={e.id} isTutor={isTutor} />
         </div>
 
         <aside className="space-y-4">
@@ -241,6 +245,7 @@ function CompleteModal({ session, onClose, onDone }: { session: Session; onClose
     <Modal open onClose={onClose} title={`Ghi nhận buổi ${formatDateTime(session.startsAt)}`}>
       <div className="space-y-4">
         <p className="text-sm text-slate-600">Phụ huynh sẽ nhận được tóm tắt này. Ghi chú rõ ràng giúp phụ huynh tin tưởng và gắn bó lâu dài.</p>
+        <AiSessionNote sessionId={session.id} onApply={(o) => setF((x) => ({ ...x, tutorSummary: o.summary, topics: o.topicsCovered.join(', '), homework: o.homework || x.homework }))} />
         <Alert>{error}</Alert>
         <Field label="Nội dung đã dạy (cách nhau bởi dấu phẩy)"><input className="input" value={f.topics} onChange={(e) => setF({ ...f, topics: e.target.value })} placeholder={session.isTrial ? 'Kiểm tra đầu vào, Phương trình bậc hai' : 'Hệ thức Vi-ét, Bài tập ứng dụng'} /></Field>
         <Field label={session.isTrial ? 'Nhận xét đầu vào & đề xuất lộ trình' : 'Nhận xét buổi học'}><textarea className="input min-h-28" value={f.tutorSummary} onChange={(e) => setF({ ...f, tutorSummary: e.target.value })} placeholder="Học sinh nắm được…, còn yếu…, buổi sau sẽ…" /></Field>

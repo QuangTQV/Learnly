@@ -11,6 +11,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startMockAnthropic } from './mock-anthropic.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const web = resolve(here, '..');
@@ -18,6 +19,7 @@ const api = resolve(web, '../api');
 const BASE = process.env.TEST_DATABASE_BASE || 'postgresql://learnly:learnly@localhost:5442';
 const API_PORT = 4100;
 const WEB_PORT = 3200;
+const MOCK_AI_PORT = 4199;
 const dbName = `learnly_ui_${Date.now()}`;
 const dbUrl = `${BASE}/${dbName}`;
 const work = mkdtempSync(join(tmpdir(), 'learnly-ui-'));
@@ -55,12 +57,16 @@ try {
   run('npx prisma migrate deploy', api, { DATABASE_URL: dbUrl });
   run('npx ts-node prisma/seed.ts', api, { DATABASE_URL: dbUrl, ADMIN_PHONE: '0900000001', ADMIN_PASSWORD: 'Admin@12345' });
 
+  const mockAi = await startMockAnthropic(MOCK_AI_PORT);
+  children.push({ kill: () => mockAi.close() });
   run('pnpm --filter @learnly/shared build', web);
   run('npx nest build', api);
   const apiEnv = {
     DATABASE_URL: dbUrl, API_PORT: String(API_PORT), APP_URL: `http://localhost:${WEB_PORT}`,
     RATE_LIMIT_PER_MIN: '10000', STORAGE_LOCAL_DIR: join(work, 'storage'), SMTP_URL: '', OTP_PROVIDER: 'console', PAYMENT_PROVIDER: 'manual',
     NODE_ENV: 'test',
+    // AI chạy thật qua SDK, chỉ trỏ tới server giả lập Anthropic
+    ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: `http://127.0.0.1:${MOCK_AI_PORT}`,
   };
   start('node', ['dist/main.js'], api, apiEnv, apiLog);
   await waitFor(`http://localhost:${API_PORT}/api/health`);
@@ -70,10 +76,12 @@ try {
   start('npx', ['next', 'start', '-p', String(WEB_PORT)], web, webEnv, join(work, 'web.log'));
   await waitFor(`http://localhost:${WEB_PORT}/`);
 
-  try {
-    run(`npx playwright test ${process.argv.slice(2).join(' ')}`, web, { E2E_BASE_URL: `http://localhost:${WEB_PORT}`, E2E_API_LOG: apiLog });
-    code = 0;
-  } catch { code = 1; console.error(`\nLog API/web: ${work}`); }
+  // spawn (không dùng execSync) để event loop vẫn chạy server giả lập Anthropic trong lúc Playwright chạy
+  const pw = spawn('npx', ['playwright', 'test', ...process.argv.slice(2)], {
+    cwd: web, stdio: 'inherit', env: { ...process.env, E2E_BASE_URL: `http://localhost:${WEB_PORT}`, E2E_API_LOG: apiLog },
+  });
+  code = await new Promise((r) => pw.on('exit', (c) => r(c ?? 1)));
+  if (code !== 0) console.error(`\nLog API/web: ${work}`);
 } catch (e) {
   console.error(e);
 } finally {

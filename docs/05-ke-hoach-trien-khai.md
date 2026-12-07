@@ -2,6 +2,17 @@
 
 > **Trạng thái (12/2026):** đã code xong Giai đoạn 0 và toàn bộ Giai đoạn 1 (S1 đến S5). Kiểm thử tự động có 3 tầng, tất cả đều xanh: unit test, E2E API và E2E giao diện bằng Playwright. Đã có CI trên GitHub Actions, Docker image, file triển khai một máy chủ (`docker-compose.prod.yml` + Caddy HTTPS) và trang SEO môn × tỉnh kèm sitemap. Cố ý chưa làm, sẽ làm khi số liệu thí điểm cho thấy cần: đăng nhập Google (phụ huynh VN dùng SĐT là chính), Sentry (cần DSN; hiện có log của Nest và healthcheck), OpenAPI (web và API đã dùng chung zod schema).
 >
+> **AI (12/2026):** đã làm sớm hơn kế hoạch phần 3.1, phần 3.2 và một phần 3.3:
+> - 3.1: trợ lý gia sư (giáo án, phiếu bài tập, nhận xét buổi học, viết hồ sơ).
+> - 3.2: báo cáo tiến bộ cho phụ huynh.
+> - 3.3 (một phần): hiểu nhu cầu viết tự do để điền biểu mẫu tìm gia sư.
+>
+> Đã có LLM gateway với hạn mức, đếm chi phí và trần ngân sách. Còn lại:
+> - AI Matching xếp hạng lại (cần dữ liệu từ thí điểm).
+> - AI Tutor cho học sinh (3.4).
+> - RAG theo SGK.
+> - Bộ eval chất lượng theo môn: nên xây trước khi mở rộng, dựa trên tài liệu gia sư thật đã lưu.
+>
 > **Việc cần làm để bắt đầu Giai đoạn 1.5 (thí điểm):**
 > 1. Đăng ký eSMS brandname và PayOS (hoặc mở tài khoản ngân hàng doanh nghiệp để nhận chuyển khoản).
 > 2. Chuẩn bị S3/R2, SMTP và domain có HTTPS.

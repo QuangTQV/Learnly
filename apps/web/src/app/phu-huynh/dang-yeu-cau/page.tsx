@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { formatVnd, WeeklySlot } from '@learnly/shared';
 import { ProvinceSelect, WardSelect, WeeklySlotEditor } from '@/components/domain';
+import { AiRequestAssist } from '@/components/pages/ai-helpers';
 import { Student, StudentFormModal } from '@/components/pages/student-form';
 import { useAuth, useCatalog } from '@/components/providers';
 import { PhoneVerifyGate, RequireAuth } from '@/components/require-auth';
@@ -72,6 +73,20 @@ function RequestForm() {
         subtitle={directTutorId ? 'Gia sư sẽ xác nhận trong 48 giờ, sau đó bạn chọn giờ học thử. Nếu gia sư bận, Learnly tự động gợi ý gia sư khác.' : 'Miễn phí. Mô tả càng rõ, đề xuất càng chính xác.'}
       />
       <div className="space-y-5">
+        {!directTutorId && <AiRequestAssist onApply={(o) => setF((x) => ({
+          ...x,
+          subjectId: o.subjectId ?? x.subjectId,
+          gradeLevelId: o.gradeLevelId ?? x.gradeLevelId,
+          goalTagIds: o.goalTagIds.length ? o.goalTagIds : x.goalTagIds,
+          description: o.description || x.description,
+          mode: o.mode ?? x.mode,
+          sessionsPerWeek: o.sessionsPerWeek ?? x.sessionsPerWeek,
+          sessionMinutes: o.sessionMinutes ?? x.sessionMinutes,
+          budgetMin: o.budgetMin ?? x.budgetMin,
+          budgetMax: o.budgetMax ?? x.budgetMax,
+          preferredSlots: o.preferredSlots.length ? o.preferredSlots : x.preferredSlots,
+          tutorGenderPref: o.tutorGenderPref ?? x.tutorGenderPref,
+        }))} />}
         <Alert>{error}</Alert>
 
         <section className="card space-y-4 p-5">

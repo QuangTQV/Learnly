@@ -29,7 +29,7 @@ pnpm dev:web                   # http://localhost:3000
 ```bash
 pnpm test                                # unit test: shared, chấm điểm matching, sinh lịch, chữ ký PayOS
 pnpm --filter @learnly/api test:e2e      # E2E API: toàn bộ luồng nghiệp vụ trên database tạm (tự xóa sau khi chạy)
-pnpm --filter @learnly/web test:ui       # E2E giao diện: Playwright trên trình duyệt thật, API + database tạm
+pnpm --filter @learnly/web test:ui       # E2E giao diện: Playwright trên trình duyệt thật, API + database tạm + server giả lập Anthropic
 pnpm typecheck && pnpm build
 ```
 
@@ -82,6 +82,29 @@ Khi `NODE_ENV=production`, API và worker **từ chối khởi động** nếu c
 4. **Lưu file:** khuyến nghị S3 hoặc Cloudflare R2 (`STORAGE_DRIVER=s3`).
 5. **Pháp lý:** luật sư rà soát `/dieu-khoan` và `/chinh-sach-bao-mat` (hiện là bản nháp theo NĐ 13/2023).
 6. **Google:** khai báo `https://<domain>/sitemap.xml` với Google Search Console.
+
+## Tính năng AI
+
+Toàn bộ dùng Claude (mặc định `claude-opus-5-5`) qua một cổng gọi LLM duy nhất (`apps/api/src/modules/ai`). Cổng này lo structured output, tự chuyển sang model dự phòng khi model chính từ chối, đếm token, tính chi phí, giới hạn số lượt theo ngày và áp trần ngân sách tháng.
+
+| Ai dùng | Tính năng | Ở đâu |
+|---|---|---|
+| Gia sư | **Soạn giáo án** cho một buổi dạy. Bám chương trình GDPT 2018, cá nhân hóa theo tình hình học tập và các buổi gần đây của học sinh | `/gia-su-panel/tro-ly-ai` |
+| Gia sư | **Phiếu bài tập kèm đáp án và lời giải**. In được, gửi cho lớp; phụ huynh và học sinh chỉ thấy đề | `/gia-su-panel/tro-ly-ai`, trang lớp học |
+| Gia sư | **Viết nhận xét buổi học** gửi phụ huynh, từ vài ghi chú nhanh | Hộp thoại "Ghi nhận buổi học" |
+| Gia sư | **Viết tiêu đề và phần giới thiệu hồ sơ**. Không bịa thành tích, gợi ý thông tin nên bổ sung | `/gia-su-panel/ho-so` |
+| Phụ huynh và gia sư | **Báo cáo tiến bộ**: tổng hợp từ nhận xét các buổi học. Chỉ tạo lại khi có buổi học mới, để không tốn phí thừa | Trang lớp học |
+| Phụ huynh | **Mô tả nhu cầu bằng lời, AI điền sẵn biểu mẫu tìm gia sư** (môn, lớp, lịch, ngân sách) | `/phu-huynh/dang-yeu-cau` |
+
+**Bật AI:** đặt `ANTHROPIC_API_KEY` cho API. Chưa có key thì các tính năng AI tự ẩn hoặc báo chưa bật. Trần ngân sách và số lượt mỗi ngày cấu hình bằng `AI_MONTHLY_BUDGET_USD`, `AI_DAILY_LIMIT_TUTOR`, `AI_DAILY_LIMIT_OTHER`. Admin xem số lượt và chi phí ở trang tổng quan.
+
+**Dữ liệu và an toàn:**
+- Chỉ gửi tên gọi của học sinh, không gửi họ tên đầy đủ, số điện thoại hay địa chỉ.
+- Dữ liệu người dùng được bọc trong thẻ XML để chống chèn chỉ dẫn (prompt injection).
+- Đầu ra được kiểm tra lại trước khi dùng, ví dụ khung giờ sai, số tiền vô lý hay thông tin liên hệ lọt vào mô tả đều bị loại.
+- Nội dung AI luôn có nhãn nhắc người dùng đọc lại.
+
+**Chưa làm AI Tutor trả lời trực tiếp cho học sinh.** Lý do: rủi ro cao nhất (độ chính xác, an toàn cho trẻ vị thành niên). Hiện mọi nội dung AI đều qua gia sư hoặc phụ huynh trước khi tới học sinh.
 
 ## SEO và thu hút người dùng
 

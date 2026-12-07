@@ -41,6 +41,7 @@ describe('Luồng MVP end-to-end', () => {
   let applicationId: string;
   let engagementId: string;
   let conversationId: string;
+  let adminId: string;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule, JobsModule] })
@@ -60,6 +61,7 @@ describe('Luồng MVP end-to-end', () => {
       data: { phone: '+84900000099', fullName: 'Admin Test', passwordHash: await argon2.hash('Admin@12345'), phoneVerifiedAt: new Date(), roles: { create: { role: 'ADMIN' } } },
     });
     expect(admin.id).toBeDefined();
+    adminId = admin.id;
     await adminAgent.post('/api/auth/login').send({ phone: '0900000099', password: 'Admin@12345' }).expect(200);
   });
 
@@ -321,7 +323,7 @@ describe('Luồng MVP end-to-end', () => {
     await jobs.runExpireAndEscalate();
     const help = await adminAgent.get('/api/admin/requests?filter=help').expect(200);
     expect(help.body.map((x: { id: string }) => x.id)).toContain(r.body.id);
-    expect(await prisma.notification.count({ where: { type: 'admin.requests_need_help' } })).toBe(1);
+    expect(await prisma.notification.count({ where: { type: 'admin.requests_need_help', userId: adminId } })).toBe(1);
   });
 
   it('quên mật khẩu: không gửi SMS cho số chưa đăng ký; đặt lại mật khẩu đăng xuất mọi thiết bị', async () => {

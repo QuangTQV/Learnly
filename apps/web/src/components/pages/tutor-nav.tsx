@@ -7,6 +7,7 @@ const items = [
   ['/gia-su-panel/lop-moi', 'Lớp phù hợp'],
   ['/gia-su-panel/ung-tuyen', 'Lời mời & ứng tuyển'],
   ['/lop-hoc', 'Lớp đang dạy'],
+  ['/gia-su-panel/tro-ly-ai', '✨ Trợ lý AI'],
   ['/gia-su-panel/ho-so', 'Hồ sơ'],
   ['/gia-su-panel/thanh-toan', 'Thanh toán'],
 ];

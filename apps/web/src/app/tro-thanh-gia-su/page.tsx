@@ -1,4 +1,4 @@
-import { CalendarClock, CheckCircle2, FileCheck2, Wallet } from 'lucide-react';
+import { CalendarClock, CheckCircle2, FileCheck2, Sparkles, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import { calcConnectionFee, CONNECTION_FEE, formatVnd } from '@learnly/shared';
 import { ButtonLink, Container } from '@/components/ui';
@@ -15,11 +15,12 @@ export default function BecomeTutor() {
         <div className="mt-6"><ButtonLink href="/dang-ky?role=TUTOR" size="lg">Đăng ký làm gia sư</ButtonLink></div>
       </div>
 
-      <div className="mt-12 grid gap-5 md:grid-cols-3">
+      <div className="mt-12 grid gap-5 md:grid-cols-2">
         {[
           { icon: FileCheck2, title: 'Hồ sơ được xác minh', body: 'Tải CCCD và bằng cấp/thẻ sinh viên. Learnly duyệt trong vòng 24 giờ. Badge xác minh giúp phụ huynh tin bạn hơn.' },
           { icon: CalendarClock, title: 'Lớp khớp lịch của bạn', body: 'Chỉ hiển thị lớp mà lịch rảnh, khu vực và mức học phí của bạn phù hợp. Phụ huynh đặt học thử trong đúng lịch trống.' },
           { icon: Wallet, title: 'Phí minh bạch, chỉ khi thành công', body: 'Học thử không thành — không mất đồng nào. Lớp chính thức bắt đầu mới tính phí kết nối một lần.' },
+          { icon: Sparkles, title: 'Trợ lý AI soạn bài miễn phí', body: 'Soạn giáo án, ra phiếu bài tập kèm đáp án theo chương trình GDPT 2018, viết nhận xét gửi phụ huynh, tổng hợp báo cáo tiến bộ — tiết kiệm hàng giờ mỗi tuần.' },
         ].map((s) => (
           <div key={s.title} className="card p-6">
             <s.icon className="h-8 w-8 text-brand-700" />

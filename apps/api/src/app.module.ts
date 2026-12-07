@@ -5,6 +5,7 @@ import { AuthGuard, Public } from './common/auth';
 import { AllExceptionsFilter } from './common/exception.filter';
 import { PrismaService } from './common/prisma.service';
 import { CoreModule } from './core.module';
+import { AiModule } from './modules/ai/ai.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
@@ -33,7 +34,7 @@ class HealthController {
     CoreModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MIN ?? 300) }]),
     AuthModule, CatalogModule, StudentsModule, TutorsModule, RequestsModule, EngagementsModule,
-    MessagingModule, ReviewsModule, TrustModule, AdminModule,
+    MessagingModule, ReviewsModule, TrustModule, AdminModule, AiModule,
   ],
   controllers: [HealthController],
   providers: [

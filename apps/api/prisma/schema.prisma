@@ -49,20 +49,21 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  roles                UserRole[]
-  sessions             AuthSession[]
-  tutorProfile         TutorProfile?
-  guardianOf           StudentGuardian[]
-  ownStudentProfile    StudentProfile?           @relation("StudentAccount")
-  requests             LearningRequest[]
-  conversationLinks    ConversationParticipant[]
-  messages             Message[]
-  notifications        Notification[]
-  reviewsWritten       Review[]
-  orders               Order[]
-  disputesOpened       Dispute[]                 @relation("DisputeOpener")
-  reports              Report[]
-  engagementsAsPayer   Engagement[]              @relation("EngagementPayer")
+  roles              UserRole[]
+  sessions           AuthSession[]
+  tutorProfile       TutorProfile?
+  guardianOf         StudentGuardian[]
+  ownStudentProfile  StudentProfile?           @relation("StudentAccount")
+  requests           LearningRequest[]
+  conversationLinks  ConversationParticipant[]
+  messages           Message[]
+  notifications      Notification[]
+  reviewsWritten     Review[]
+  orders             Order[]
+  disputesOpened     Dispute[]                 @relation("DisputeOpener")
+  reports            Report[]
+  engagementsAsPayer Engagement[]              @relation("EngagementPayer")
+  aiGenerations      AiGeneration[]
 
   @@map("users")
 }
@@ -221,38 +222,38 @@ enum TutorStatus {
 }
 
 model TutorProfile {
-  userId              String      @id @db.Uuid
-  slug                String      @unique
-  headline            String      @default("")
-  bio                 String      @default("")
-  tutorType           TutorType   @default(OTHER)
-  educationSummary    String      @default("")
-  yearsExperience     Int         @default(0)
-  teachesOnline       Boolean     @default(true)
-  teachesOffline      Boolean     @default(false)
-  hourlyRate          Int         @default(0)
-  provinceCode        Int?
-  gender              Gender?
-  birthYear           Int?
-  status              TutorStatus @default(DRAFT)
-  reviewNote          String?
-  isAcceptingStudents Boolean     @default(true)
-  verifiedBadges      String[]    @default([])
+  userId               String      @id @db.Uuid
+  slug                 String      @unique
+  headline             String      @default("")
+  bio                  String      @default("")
+  tutorType            TutorType   @default(OTHER)
+  educationSummary     String      @default("")
+  yearsExperience      Int         @default(0)
+  teachesOnline        Boolean     @default(true)
+  teachesOffline       Boolean     @default(false)
+  hourlyRate           Int         @default(0)
+  provinceCode         Int?
+  gender               Gender?
+  birthYear            Int?
+  status               TutorStatus @default(DRAFT)
+  reviewNote           String?
+  isAcceptingStudents  Boolean     @default(true)
+  verifiedBadges       String[]    @default([])
   // Số liệu tổng hợp, cập nhật qua event — dùng cho tìm kiếm & matching
-  ratingAvg           Float       @default(0)
-  ratingCount         Int         @default(0)
-  completedSessions   Int         @default(0)
-  activeEngagements   Int         @default(0)
-  lateCancelCount     Int         @default(0)
-  applicationsTotal   Int         @default(0)
-  applicationsAnswered Int        @default(0)
-  searchText          String      @default("")
-  submittedAt         DateTime?
-  approvedAt          DateTime?
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
+  ratingAvg            Float       @default(0)
+  ratingCount          Int         @default(0)
+  completedSessions    Int         @default(0)
+  activeEngagements    Int         @default(0)
+  lateCancelCount      Int         @default(0)
+  applicationsTotal    Int         @default(0)
+  applicationsAnswered Int         @default(0)
+  searchText           String      @default("")
+  submittedAt          DateTime?
+  approvedAt           DateTime?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
 
-  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   subjects     TutorSubject[]
   goalTags     TutorGoalTag[]
   availability TutorAvailability[]
@@ -527,17 +528,18 @@ model Engagement {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  request      LearningRequest      @relation(fields: [requestId], references: [id])
-  application  RequestApplication   @relation(fields: [applicationId], references: [id])
-  tutor        TutorProfile         @relation(fields: [tutorId], references: [userId])
-  student      StudentProfile       @relation(fields: [studentId], references: [id])
-  payer        User                 @relation("EngagementPayer", fields: [payerUserId], references: [id])
-  schedules    EngagementSchedule[]
-  sessions     LessonSession[]
-  reviews      Review[]
-  orders       Order[]
-  disputes     Dispute[]
-  conversation Conversation?
+  request       LearningRequest      @relation(fields: [requestId], references: [id])
+  application   RequestApplication   @relation(fields: [applicationId], references: [id])
+  tutor         TutorProfile         @relation(fields: [tutorId], references: [userId])
+  student       StudentProfile       @relation(fields: [studentId], references: [id])
+  payer         User                 @relation("EngagementPayer", fields: [payerUserId], references: [id])
+  schedules     EngagementSchedule[]
+  sessions      LessonSession[]
+  reviews       Review[]
+  orders        Order[]
+  disputes      Dispute[]
+  conversation  Conversation?
+  aiGenerations AiGeneration[]
 
   @@index([tutorId, status])
   @@index([payerUserId, status])
@@ -822,4 +824,51 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
   @@map("audit_logs")
+}
+
+// ---------- AI ----------
+enum AiFeature {
+  LESSON_PLAN // gia sư: giáo án
+  WORKSHEET // gia sư: phiếu bài tập + đáp án
+  SESSION_NOTE // gia sư: viết nhận xét buổi học gửi phụ huynh
+  PROFILE_WRITER // gia sư: viết tiêu đề + giới thiệu hồ sơ
+  PROGRESS_REPORT // phụ huynh/gia sư: báo cáo tiến bộ từ nhật ký buổi học
+  REQUEST_ASSIST // phụ huynh: mô tả tự do → điền sẵn yêu cầu tìm gia sư
+}
+
+enum AiStatus {
+  SUCCEEDED
+  FAILED
+  REFUSED
+}
+
+/// Mỗi lượt gọi AI: phục vụ hạn mức, đếm chi phí, thư viện tài liệu của gia sư, báo cáo cho phụ huynh.
+model AiGeneration {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  feature          AiFeature
+  engagementId     String?   @db.Uuid
+  title            String    @default("")
+  input            Json
+  output           Json?
+  status           AiStatus
+  model            String
+  inputTokens      Int       @default(0)
+  outputTokens     Int       @default(0)
+  cacheReadTokens  Int       @default(0)
+  cacheWriteTokens Int       @default(0)
+  costMicroUsd     Int       @default(0)
+  latencyMs        Int       @default(0)
+  error            String?
+  savedAt          DateTime? // gia sư lưu vào thư viện
+  sharedAt         DateTime? // chia sẻ vào lớp (engagementId) cho phụ huynh/học sinh xem
+  createdAt        DateTime  @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  engagement Engagement? @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([feature, createdAt])
+  @@index([engagementId, feature, createdAt])
+  @@map("ai_generations")
 }

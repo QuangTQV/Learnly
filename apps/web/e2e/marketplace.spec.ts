@@ -13,6 +13,7 @@ const TUTOR_PHONE = `091${suffix}`;
 const PARENT_PHONE = `098${suffix}`;
 const PASSWORD = 'MatKhau@123';
 let tutorSlug = '';
+let classUrl = '';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -174,13 +175,84 @@ test('phụ huynh đăng nhu cầu, mời gia sư, gia sư nhận lời, đặt 
   await booking.locator('button[aria-pressed]').first().click();
   await booking.getByRole('button', { name: /^Xác nhận học thử/ }).click();
   await page.waitForURL(/\/lop-hoc\/[0-9a-f-]+/);
-  const classUrl = new URL(page.url()).pathname;
+  classUrl = new URL(page.url()).pathname;
   // Sau khi đặt học thử, thông tin liên hệ của hai bên mới được chia sẻ
   await expect(page.getByText(TUTOR_PHONE)).toBeVisible();
 
   await tutor.goto(classUrl);
   await expect(tutor.getByText(PARENT_PHONE)).toBeVisible();
   await tutorCtx.close();
+});
+
+async function login(page: Page, phone: string, home: RegExp) {
+  await page.goto('/dang-nhap');
+  await page.getByLabel('Số điện thoại').fill(phone);
+  await page.getByLabel('Mật khẩu').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  await page.waitForURL(home);
+}
+
+test('AI: phụ huynh mô tả nhu cầu bằng lời, AI điền sẵn biểu mẫu', async ({ page }) => {
+  await login(page, PARENT_PHONE, /\/phu-huynh/);
+  await page.goto('/phu-huynh/dang-yeu-cau');
+  await page.getByPlaceholder(/^VD: Con mình lớp 9/).fill('Con mình lớp 9 yếu hình, cần ôn thi vào 10, học online tối thứ 3 và thứ 5, khoảng 200k/giờ, muốn cô giáo');
+  await page.getByRole('button', { name: 'Điền vào biểu mẫu' }).click();
+  await expect(page.getByText('Đã điền sẵn các mục bên dưới')).toBeVisible();
+  await expect(page.getByLabel('Môn học')).toHaveValue('toan');
+  await expect(page.getByLabel('Lớp', { exact: true })).toHaveValue('lop_9');
+  await expect(page.getByRole('button', { name: 'Online', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Mô tả tình hình và mong muốn')).toHaveValue(/yếu phần hình học/);
+});
+
+test('AI: gia sư soạn giáo án, tạo phiếu bài tập, gửi cho lớp; phụ huynh xem đề không kèm đáp án', async ({ page, browser }) => {
+  await login(page, TUTOR_PHONE, /\/gia-su-panel/);
+  await page.goto('/gia-su-panel/tro-ly-ai');
+  await expect(page.getByText(/Còn \d+\/40 lượt AI hôm nay/)).toBeVisible();
+  await expect(page.getByLabel('Dạy cho lớp')).toHaveValue(/[0-9a-f-]{36}/); // mặc định chọn lớp đang dạy
+
+  await page.getByLabel('Chủ đề / bài học').fill('Hệ thức Vi-ét');
+  await page.getByRole('button', { name: 'Soạn giáo án' }).click();
+  await expect(page.getByRole('heading', { name: 'Giáo án: Hệ thức Vi-ét' })).toBeVisible();
+  await page.getByRole('button', { name: 'Lưu vào thư viện' }).click();
+  await expect(page.getByRole('button', { name: 'Đã lưu' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Phiếu bài tập', exact: true }).click();
+  await page.getByLabel('Chủ đề / bài học').fill('Hệ thức Vi-ét');
+  await page.getByRole('button', { name: 'Tạo phiếu bài tập' }).click();
+  await expect(page.getByText('Tổng hai nghiệm của x² − 5x + 6 = 0 là')).toBeVisible();
+  await expect(page.getByText('Đáp án:')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kèm đáp án & lời giải' }).click();
+  await expect(page.getByText('Đáp án:')).toHaveCount(2);
+  await expect(page.getByText('Hai nghiệm trái dấu ⇔ ac < 0 ⇔ m < 0')).toBeVisible();
+  await page.getByRole('button', { name: 'Gửi cho học sinh' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Gửi', exact: true }).click();
+  await expect(page.getByText(/Đã gửi phiếu bài tập \(không kèm đáp án\)/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Thư viện của tôi' }).click();
+  await expect(page.getByRole('link', { name: /Hệ thức Vi-ét/ })).toHaveCount(2);
+
+  // Phụ huynh thấy phiếu bài tập trong trang lớp, mở ra không có đáp án
+  const parentCtx = await browser.newContext();
+  const parent = await parentCtx.newPage();
+  await login(parent, PARENT_PHONE, /\/phu-huynh/);
+  await parent.goto(classUrl);
+  await parent.getByRole('link', { name: /Hệ thức Vi-ét/ }).click();
+  await expect(parent.getByText('Tổng hai nghiệm của x² − 5x + 6 = 0 là')).toBeVisible();
+  await expect(parent.getByText('Đáp án:')).toHaveCount(0);
+  await expect(parent.getByText('Hai nghiệm trái dấu ⇔ ac < 0 ⇔ m < 0')).toHaveCount(0);
+  await expect(parent.getByRole('button', { name: 'Kèm đáp án & lời giải' })).toHaveCount(0);
+  await parentCtx.close();
+});
+
+test('AI: gia sư viết tiêu đề và giới thiệu hồ sơ bằng AI', async ({ page }) => {
+  await login(page, TUTOR_PHONE, /\/gia-su-panel/);
+  await page.goto('/gia-su-panel/ho-so');
+  await page.getByRole('button', { name: /Viết giúp bằng AI/ }).click();
+  await page.getByPlaceholder(/^VD: SV năm 3/).fill('SV năm 3 Sư phạm Toán, kèm 4 bạn lớp 9 ôn thi vào 10, dạy chậm và chắc');
+  await page.getByRole('button', { name: 'Viết tiêu đề & giới thiệu' }).click();
+  await expect(page.getByLabel('Tiêu đề hồ sơ')).toHaveValue(/^Gia sư Toán THCS – ôn thi vào 10 chắc chắn/);
+  await expect(page.getByLabel('Giới thiệu bản thân')).toHaveValue(/Sư phạm Toán/);
+  await expect(page.getByText('Thêm kết quả thi của học sinh cũ')).toBeVisible();
 });
 
 test('trang chủ hiển thị tốt trên điện thoại (không tràn ngang)', async ({ browser }) => {

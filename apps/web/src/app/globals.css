@@ -27,3 +27,10 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium; }
   .link { @apply font-medium text-brand-700 hover:text-brand-800 hover:underline; }
 }
+
+/* In tài liệu (giáo án, phiếu bài tập): chỉ in nội dung chính */
+@media print {
+  body > header, body > footer, header, footer { display: none !important; }
+  .card { border: none !important; box-shadow: none !important; padding: 0 !important; }
+  body { background: white !important; }
+}

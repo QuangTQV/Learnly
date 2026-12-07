@@ -3,6 +3,7 @@ import { CheckCircle2, FileText, Trash2, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CREDENTIAL_TYPES, LABELS, TUTOR_TYPES, WeeklySlot } from '@learnly/shared';
 import { ProvinceSelect, WardMultiSelect, WeeklySlotEditor } from '@/components/domain';
+import { AiProfileWriter } from '@/components/pages/ai-helpers';
 import { TutorNav } from '@/components/pages/tutor-nav';
 import { useAuth, useCatalog } from '@/components/providers';
 import { RequireAuth } from '@/components/require-auth';
@@ -75,7 +76,7 @@ function Editor() {
   }, [data, info]);
 
   if (loading || !data || !info || !catalog) return <Spinner />;
-  const set = (k: string, v: unknown) => setInfo({ ...info, [k]: v });
+  const set = (k: string, v: unknown) => setInfo((prev) => ({ ...prev, [k]: v }));
   const editable = data.status !== 'PENDING_REVIEW';
   const allDone = data.checklist.every((c) => c.done);
 
@@ -109,6 +110,7 @@ function Editor() {
         </Section>
 
         <Section title="Thông tin giới thiệu" onSave={() => sInfo.run(async () => setData(await put<TutorMe>('/tutor/me', { ...info, birthYear: info.birthYear || null, gender: info.gender || null })))} {...sInfo}>
+          <AiProfileWriter onApply={(o) => { set('headline', o.headline); set('bio', o.bio); }} />
           <Field label="Tiêu đề hồ sơ" hint="VD: Gia sư Toán THCS – 3 năm kinh nghiệm ôn thi vào 10"><input className="input" value={info.headline as string} onChange={(e) => set('headline', e.target.value)} /></Field>
           <Field label="Giới thiệu bản thân" hint={`${(info.bio as string).length}/100 ký tự tối thiểu. Kinh nghiệm, phương pháp dạy, thành tích học sinh…`}>
             <textarea className="input min-h-36" value={info.bio as string} onChange={(e) => set('bio', e.target.value)} />

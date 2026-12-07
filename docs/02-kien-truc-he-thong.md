@@ -126,7 +126,15 @@ Worker chạy cùng codebase nhưng tách process (`api` và `worker`) để job
 - E2E (Playwright): các luồng chính, gồm đăng nhu cầu → ghép → học thử → xác nhận lớp → thanh toán phí (sandbox).
 - CI (GitHub Actions): lint, typecheck, test, build cho mỗi PR.
 
-## 5. Chuẩn bị cho AI (giai đoạn 3) ngay từ bây giờ
+## 5. AI
+
+> **Đã triển khai:** module `ai` dùng Claude qua `@anthropic-ai/sdk`.
+> - Gọi Messages API với structured output (zod → JSON Schema), kiểm tra `stop_reason` (refusal, max_tokens) trước khi đọc kết quả, và bật fallback phía server (`fallbacks: "default"`).
+> - Mỗi lượt gọi được lưu vào bảng `ai_generations` (token, chi phí micro-USD, độ trễ, trạng thái). Bảng này phục vụ hạn mức theo ngày, trần ngân sách tháng, thư viện tài liệu của gia sư và báo cáo cho admin.
+> - Mức `effort` chọn theo tác vụ: `high` cho phiếu bài tập (cần đáp án đúng), `medium` cho giáo án và báo cáo, `low` cho viết lại hoặc trích xuất.
+> - Kiểm thử: E2E với provider giả lập (`test/ai.e2e-spec.ts`), test hợp đồng HTTP với SDK thật (`llm.spec.ts`), UI E2E qua server giả lập Anthropic.
+
+Nguyên tắc thiết kế ban đầu (vẫn áp dụng):
 
 Chưa xây dựng phần AI, nhưng cần đảm bảo không phải làm lại kiến trúc sau này:
 - Lưu **nhật ký buổi học có cấu trúc** (nội dung đã dạy, bài tập, nhận xét). Đây là dữ liệu đầu vào cho Learning Analytics.

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { AdminShell } from '@/components/pages/admin-nav';
 import { PageHeader, Spinner } from '@/components/ui';
+import { AI_FEATURE_LABELS, AiFeature } from '@learnly/shared';
 import { useApi } from '@/lib/hooks';
 import { formatDate, formatVnd } from '@/lib/format';
 
@@ -77,7 +78,42 @@ function OverviewPage() {
           <div><p className="text-xs text-slate-500">Gia sư mới (30 ngày)</p><p className="text-xl font-bold">{data.supply.newTutors30}</p></div>
         </div>
       </div>
+      <AiUsageCard />
     </>
+  );
+}
+
+interface AiUsage { enabled: boolean; model: string; monthCostUsd: number; monthlyBudgetUsd: number; last30Days: { feature: AiFeature; succeeded: number; failed: number; refused: number; costUsd: number }[] }
+
+function AiUsageCard() {
+  const { data } = useApi<AiUsage>('/ai/admin/usage');
+  if (!data) return null;
+  const used = data.monthlyBudgetUsd ? Math.min(100, (data.monthCostUsd / data.monthlyBudgetUsd) * 100) : 0;
+  return (
+    <div className="mt-8">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">AI (30 ngày)</h2>
+      <div className="card p-5">
+        {!data.enabled ? <p className="text-sm text-slate-600">AI chưa bật. Đặt <code>ANTHROPIC_API_KEY</code> cho API để bật các tính năng AI.</p> : (
+          <>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <p className="text-sm text-slate-600">Chi phí tháng này: <b className="text-slate-900">${data.monthCostUsd.toFixed(2)}</b> / trần ${data.monthlyBudgetUsd} · model {data.model}</p>
+              {used >= 80 && <p className="text-sm font-medium text-rose-700">Sắp chạm trần — AI sẽ tạm dừng khi vượt</p>}
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full ${used >= 80 ? 'bg-rose-500' : 'bg-violet-500'}`} style={{ width: `${used}%` }} /></div>
+            {data.last30Days.length > 0 && (
+              <table className="mt-4 w-full text-sm">
+                <thead className="text-left text-slate-500"><tr><th className="py-1 font-medium">Tính năng</th><th className="font-medium">Thành công</th><th className="font-medium">Lỗi / từ chối</th><th className="text-right font-medium">Chi phí</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.last30Days.map((f) => (
+                    <tr key={f.feature}><td className="py-1.5">{AI_FEATURE_LABELS[f.feature]}</td><td>{f.succeeded}</td><td>{f.failed} / {f.refused}</td><td className="text-right">${f.costUsd.toFixed(2)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
