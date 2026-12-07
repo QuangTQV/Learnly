@@ -1,0 +1,195 @@
+/**
+ * Kiểm thử giao diện trên trình duyệt thật, dữ liệu thật (API + Postgres tạm, không mock):
+ * gia sư đăng ký → hoàn thiện hồ sơ → admin xác minh & duyệt → hồ sơ xuất hiện ở tìm kiếm, trang SEO, sitemap
+ * → phụ huynh đăng ký → tạo hồ sơ học sinh → đăng nhu cầu → thấy gia sư được đề xuất.
+ */
+import { expect, Page, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const HEADLINE = 'Gia sư Toán THCS – ôn thi vào 10, giúp mất gốc lấy lại căn bản';
+const suffix = String(Date.now()).slice(-7);
+const TUTOR_PHONE = `091${suffix}`;
+const PARENT_PHONE = `098${suffix}`;
+const PASSWORD = 'MatKhau@123';
+let tutorSlug = '';
+
+test.describe.configure({ mode: 'serial' });
+
+/** OTP môi trường dev được in ra log API (OTP_PROVIDER=console). */
+async function otpFor(phone: string) {
+  const e164 = '+84' + phone.slice(1);
+  for (let i = 0; i < 40; i++) {
+    const log = readFileSync(process.env.E2E_API_LOG!, 'utf8');
+    const matches = [...log.matchAll(new RegExp(`\\[DEV SMS\\] \\${e164}: .*? la (\\d{6})`, 'g'))];
+    if (matches.length) return matches[matches.length - 1][1];
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`Không thấy OTP cho ${phone}`);
+}
+
+async function registerAndVerify(page: Page, role: 'Phụ huynh' | 'Gia sư', fullName: string, phone: string) {
+  await page.goto('/dang-ky');
+  await page.getByRole('button', { name: new RegExp(`^${role}`) }).click();
+  await expect(page.getByRole('button', { name: new RegExp(`^${role}`) })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Họ và tên').fill(fullName);
+  await page.getByLabel('Số điện thoại').fill(phone);
+  await page.getByLabel('Mật khẩu').fill(PASSWORD);
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
+  await page.waitForURL(/\/xac-minh/);
+  await page.getByPlaceholder('••••••').fill(await otpFor(phone));
+  await page.getByRole('button', { name: 'Xác minh' }).click();
+}
+
+async function api(page: Page, method: 'post' | 'put' | 'patch', path: string, data?: unknown) {
+  const res = await page.request[method](`/api${path}`, { data });
+  expect(res.ok(), `${method.toUpperCase()} ${path}: ${res.status()} ${await res.text()}`).toBeTruthy();
+  return res.json();
+}
+
+async function upload(page: Page, purpose: string, name: string) {
+  const res = await page.request.post(`/api/files?purpose=${purpose}`, { multipart: { file: { name, mimeType: 'image/png', buffer: PNG } } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return (await res.json()).id as string;
+}
+
+test('gia sư đăng ký qua giao diện, hoàn thiện hồ sơ và gửi duyệt', async ({ page }) => {
+  await registerAndVerify(page, 'Gia sư', 'Nguyễn Thị Lan', TUTOR_PHONE);
+  await page.waitForURL(/\/gia-su-panel/);
+
+  // Hồ sơ chi tiết điền qua API cùng phiên đăng nhập của trình duyệt (form hồ sơ đã có test API riêng)
+  await api(page, 'patch', '/auth/me', { avatarFileId: await upload(page, 'AVATAR', 'a.png') });
+  await api(page, 'put', '/tutor/me', {
+    headline: HEADLINE,
+    bio: 'Sinh viên năm 3 ĐH Sư phạm Hà Nội, 3 năm kèm Toán lớp 8–9, giúp nhiều bạn mất gốc lấy lại căn bản và đỗ vào lớp 10 công lập.',
+    tutorType: 'UNIVERSITY_STUDENT', educationSummary: 'SV năm 3 ĐH Sư phạm Hà Nội – Sư phạm Toán',
+    yearsExperience: 3, teachesOnline: true, teachesOffline: true, hourlyRate: 200_000, provinceCode: 1, isAcceptingStudents: true,
+  });
+  await api(page, 'put', '/tutor/me/subjects', { items: [{ subjectId: 'toan', gradeLevelIds: ['lop_8', 'lop_9'] }], goalTagIds: ['on_thi_vao_10', 'mat_goc'] });
+  await api(page, 'put', '/tutor/me/availability', { slots: [2, 4, 6].map((d) => ({ dayOfWeek: d, startMinute: 1080, endMinute: 1260 })) });
+  await api(page, 'put', '/tutor/me/areas', { wardCodes: [4, 8] });
+  await api(page, 'post', '/tutor/me/credentials', { type: 'IDENTITY', title: 'CCCD', fileIds: [await upload(page, 'CREDENTIAL', 'cccd.png')] });
+  await api(page, 'post', '/tutor/me/credentials', { type: 'STUDENT_CARD', title: 'Thẻ sinh viên ĐHSP HN', issuer: 'ĐHSP Hà Nội', fileIds: [await upload(page, 'CREDENTIAL', 'the.png')] });
+  const submitted = await api(page, 'post', '/tutor/me/submit');
+  tutorSlug = submitted.slug;
+
+  await page.goto('/gia-su-panel');
+  await expect(page.getByText('Đang chờ duyệt').first()).toBeVisible();
+});
+
+test('admin xác minh giấy tờ và duyệt hồ sơ trên giao diện', async ({ page }) => {
+  await page.goto('/dang-nhap');
+  await page.getByLabel('Số điện thoại').fill('0900000001');
+  await page.getByLabel('Mật khẩu').fill('Admin@12345');
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  await page.waitForURL(/\/admin$/);
+
+  await page.goto('/admin/gia-su');
+  await page.getByText('Nguyễn Thị Lan').first().click();
+  await page.waitForURL(/\/admin\/gia-su\/[0-9a-f-]+/);
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Xác minh', exact: true }).first().click();
+    await expect(page.getByText('Đã xác minh')).toHaveCount(i + 1);
+  }
+  await page.getByRole('button', { name: 'Duyệt hồ sơ' }).click();
+  await expect(page.getByRole('link', { name: /Hồ sơ công khai/ })).toBeVisible();
+});
+
+test('hồ sơ đã duyệt xuất hiện ở tìm kiếm, trang hồ sơ, trang SEO và sitemap', async ({ page, request }) => {
+  await page.goto('/gia-su?subjectId=toan');
+  await expect(page.getByText(HEADLINE)).toBeVisible();
+
+  await page.goto(`/gia-su/${tutorSlug}`);
+  await expect(page.getByText(HEADLINE).first()).toBeVisible();
+  await expect(page).toHaveTitle(/Gia sư Toán/);
+
+  await page.goto('/tim-gia-su/toan/ha-noi');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gia sư Toán tại Hà Nội');
+  await expect(page.getByText(HEADLINE)).toBeVisible();
+  expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toContain('/tim-gia-su/toan/ha-noi');
+
+  // Tỉnh chưa có gia sư: vẫn hiển thị hướng dẫn đăng nhu cầu nhưng không cho index (tránh trang mỏng)
+  await page.goto('/tim-gia-su/toan/lao-cai');
+  await expect(page.getByRole('link', { name: 'Đăng nhu cầu miễn phí' })).toBeVisible();
+  expect(await page.locator('meta[name="robots"]').getAttribute('content')).toContain('noindex');
+  expect((await request.get('/tim-gia-su/khong-ton-tai')).status()).toBe(404);
+
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain(`/gia-su/${tutorSlug}`);
+  expect(sitemap).toContain('/tim-gia-su/toan/ha-noi');
+  expect(sitemap).not.toContain('/tim-gia-su/toan/lao-cai');
+  const robots = await (await request.get('/robots.txt')).text();
+  expect(robots).toContain('Disallow: /admin');
+});
+
+test('phụ huynh đăng nhu cầu, mời gia sư, gia sư nhận lời, đặt học thử và hai bên thấy liên hệ', async ({ page, browser }) => {
+  await registerAndVerify(page, 'Phụ huynh', 'Trần Văn Minh', PARENT_PHONE);
+  await page.waitForURL(/\/phu-huynh/);
+
+  await page.goto('/phu-huynh/dang-yeu-cau?subjectId=toan');
+  await page.getByRole('button', { name: 'Tạo hồ sơ học sinh' }).click();
+  const modal = page.getByRole('dialog');
+  await modal.getByLabel('Họ và tên').fill('Trần Minh Anh');
+  await modal.getByLabel('Lớp / trình độ').selectOption({ label: 'Lớp 9' });
+  await modal.getByRole('checkbox').check();
+  await modal.getByRole('button', { name: 'Lưu' }).click();
+  await expect(modal).toBeHidden();
+
+  await expect(page.getByLabel('Lớp', { exact: true })).toHaveValue('lop_9');
+  await page.getByLabel('Mô tả tình hình và mong muốn').fill('Con học lớp 9, hổng kiến thức hình học, cần ôn thi vào lớp 10 công lập trong năm nay.');
+  await page.getByRole('button', { name: 'Online', exact: true }).click();
+  await page.getByRole('button', { name: /Tối T2–T6/ }).click();
+  await page.getByRole('button', { name: 'Đăng yêu cầu & xem gia sư phù hợp' }).click();
+
+  await page.waitForURL(/\/phu-huynh\/yeu-cau\/[0-9a-f-]+/);
+  await expect(page.getByText('Đã đăng yêu cầu!')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Gia sư phù hợp nhất/ })).toBeVisible();
+  await expect(page.getByText(HEADLINE)).toBeVisible();
+
+  // Mời gia sư được đề xuất
+  await page.locator('.card', { hasText: HEADLINE }).getByRole('button', { name: 'Mời dạy' }).click();
+  await page.getByRole('dialog').getByLabel('Lời nhắn (không bắt buộc)').fill('Chào cô, con em cần ôn hình học, cô nhận lớp tối thứ 3 được không ạ?');
+  await page.getByRole('dialog').getByRole('button', { name: 'Gửi lời mời' }).click();
+  await expect(page.getByRole('heading', { name: /Đang chờ gia sư phản hồi \(1\)/ })).toBeVisible();
+
+  // Gia sư (trình duyệt riêng) nhận lời
+  const tutorCtx = await browser.newContext();
+  const tutor = await tutorCtx.newPage();
+  await tutor.goto('/dang-nhap');
+  await tutor.getByLabel('Số điện thoại').fill(TUTOR_PHONE);
+  await tutor.getByLabel('Mật khẩu').fill(PASSWORD);
+  await tutor.getByRole('button', { name: 'Đăng nhập' }).click();
+  await tutor.waitForURL(/\/gia-su-panel/);
+  await tutor.goto('/gia-su-panel/ung-tuyen');
+  await tutor.getByRole('button', { name: 'Nhận lời' }).click();
+  await tutor.getByRole('dialog').getByRole('button', { name: 'Xác nhận nhận lời' }).click();
+  await expect(tutor.getByRole('dialog')).toBeHidden();
+
+  // Phụ huynh chọn gia sư và đặt lịch học thử trong khung giờ trống thật của gia sư
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Gia sư sẵn sàng nhận lớp \(1\)/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Chọn & đặt học thử' }).click();
+  const booking = page.getByRole('dialog');
+  await booking.locator('button[aria-pressed]').first().click();
+  await booking.getByRole('button', { name: /^Xác nhận học thử/ }).click();
+  await page.waitForURL(/\/lop-hoc\/[0-9a-f-]+/);
+  const classUrl = new URL(page.url()).pathname;
+  // Sau khi đặt học thử, thông tin liên hệ của hai bên mới được chia sẻ
+  await expect(page.getByText(TUTOR_PHONE)).toBeVisible();
+
+  await tutor.goto(classUrl);
+  await expect(tutor.getByText(PARENT_PHONE)).toBeVisible();
+  await tutorCtx.close();
+});
+
+test('trang chủ hiển thị tốt trên điện thoại (không tràn ngang)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 740 }, isMobile: true });
+  const page = await ctx.newPage();
+  for (const path of ['/', '/gia-su', '/tim-gia-su/toan/ha-noi', `/gia-su/${tutorSlug}`]) {
+    await page.goto(path);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `${path} tràn ngang ${overflow}px`).toBeLessThanOrEqual(1);
+  }
+  await ctx.close();
+});

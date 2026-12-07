@@ -1,0 +1,17 @@
+node_modules
+dist
+.next
+.env
+.env.local
+*.log
+coverage
+.turbo
+next-env.d.ts
+*.tsbuildinfo
+
+# Playwright / build kiểm thử giao diện
+apps/web/.next-e2e/
+apps/web/test-results/
+apps/web/playwright-report/
+.env.production
+apps/api/storage/

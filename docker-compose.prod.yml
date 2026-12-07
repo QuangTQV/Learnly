@@ -1,0 +1,77 @@
+# Triển khai một máy chủ: Postgres + API + worker + web + Caddy (HTTPS).
+#   cp .env.production.example .env.production   # điền giá trị thật
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+name: learnly
+
+x-api: &api
+  build: { context: ., target: api }
+  image: learnly-api
+  env_file: .env.production
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    APP_URL: https://${DOMAIN}
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Chạy một lần mỗi lần deploy: áp migration (không phá dữ liệu) + seed danh mục (idempotent)
+  migrate:
+    <<: *api
+    command: ["sh", "-c", "npx prisma migrate deploy && npx ts-node prisma/seed.ts"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *api
+    volumes: [uploads:/app/apps/api/storage]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Đúng MỘT instance worker (job định kỳ không được chạy trùng)
+  worker:
+    <<: *api
+    command: ["node", "dist/worker.js"]
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build: { context: ., target: web }
+    image: learnly-web
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      SITE_URL: https://${DOMAIN}
+    depends_on: [api]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, api]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

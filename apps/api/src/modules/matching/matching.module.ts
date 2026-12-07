@@ -1,0 +1,6 @@
+import { Module } from '@nestjs/common';
+import { CatalogModule } from '../catalog/catalog.module';
+import { MatchingService } from './matching.service';
+
+@Module({ imports: [CatalogModule], providers: [MatchingService], exports: [MatchingService] })
+export class MatchingModule {}

@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: learnly
+          POSTGRES_PASSWORD: learnly
+          POSTGRES_DB: learnly
+        ports: ["5442:5432"]
+        options: >-
+          --health-cmd "pg_isready -U learnly" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_BASE: postgresql://learnly:learnly@localhost:5442
+      DATABASE_URL: postgresql://learnly:learnly@localhost:5442/learnly
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build shared + Prisma client
+        run: |
+          pnpm --filter @learnly/shared build
+          pnpm --filter @learnly/api exec prisma generate
+      - run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: API end-to-end (database tạm, toàn luồng nghiệp vụ)
+        run: pnpm --filter @learnly/api test:e2e
+      - name: Build
+        run: |
+          pnpm --filter @learnly/api build
+          pnpm --filter @learnly/web build
+      - name: Cài Chromium cho Playwright
+        run: pnpm --filter @learnly/web exec playwright install --with-deps chromium
+      - name: Kiểm thử giao diện (Playwright)
+        run: pnpm --filter @learnly/web test:ui
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: apps/web/test-results
+          retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image API
+        uses: docker/build-push-action@v6
+        with: { context: ., target: api, push: false, cache-from: type=gha, cache-to: "type=gha,mode=max" }
+      - name: Build image web
+        uses: docker/build-push-action@v6
+        with: { context: ., target: web, push: false, cache-from: type=gha }

@@ -1,0 +1,19 @@
+# Hạ tầng cho môi trường dev. Production dùng dịch vụ managed tương đương.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: learnly
+      POSTGRES_PASSWORD: learnly
+      POSTGRES_DB: learnly
+    ports: ["5442:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U learnly"]
+      interval: 3s
+      retries: 20
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["1025:1025", "8025:8025"]
+volumes:
+  pgdata:

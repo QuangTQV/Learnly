@@ -1,0 +1,103 @@
+# Learnly
+
+Nền tảng kết nối gia sư với học sinh và phụ huynh. Bản MVP thí điểm hai môn Toán và Tiếng Anh, dạy cả online và tại nhà. Doanh thu đến từ phí kết nối. Các tính năng AI để sang giai đoạn 3.
+
+## Chạy trên máy dev
+
+Cần: Node 22+, pnpm 10, Docker.
+
+```bash
+pnpm install
+pnpm dev:infra                 # Postgres 16 (cổng 5442) + Mailpit (SMTP 1025, giao diện http://localhost:8025)
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+pnpm build:shared
+pnpm db:migrate                # áp dụng migration
+ADMIN_PHONE=0900000001 ADMIN_PASSWORD='Admin@12345' pnpm db:seed   # danh mục, 34 tỉnh / 3.321 phường xã, tài khoản admin đầu tiên
+
+pnpm dev:api                   # http://localhost:4000/api
+pnpm dev:worker                # job định kỳ: hết hạn, nhắc lịch, tự xác nhận buổi học, gửi email
+pnpm dev:web                   # http://localhost:3000
+```
+
+- Ở môi trường dev, OTP không được gửi qua SMS mà in ra log của API (dòng `[DEV SMS]`).
+- Email do worker gửi vào Mailpit, xem tại http://localhost:8025.
+- Nếu cổng 3000 đã có ứng dụng khác chiếm: chạy `pnpm --filter @learnly/web dev -p 3100` và đặt `APP_URL=http://localhost:3100` trong `apps/api/.env`.
+
+## Kiểm thử
+
+```bash
+pnpm test                                # unit test: shared, chấm điểm matching, sinh lịch, chữ ký PayOS
+pnpm --filter @learnly/api test:e2e      # E2E API: toàn bộ luồng nghiệp vụ trên database tạm (tự xóa sau khi chạy)
+pnpm --filter @learnly/web test:ui       # E2E giao diện: Playwright trên trình duyệt thật, API + database tạm
+pnpm typecheck && pnpm build
+```
+
+Lần đầu chạy test giao diện cần cài trình duyệt: `pnpm --filter @learnly/web exec playwright install chromium`. Bộ này tự dựng API ở cổng 4100 và web ở cổng 3200, dùng database tạm, nên không đụng tới môi trường dev.
+
+**E2E API** đi qua các bước sau, kèm kiểm tra phân quyền, việc lộ thông tin liên hệ và các job định kỳ:
+
+1. Gia sư đăng ký và gửi hồ sơ; admin duyệt.
+2. Phụ huynh tìm gia sư, đăng nhu cầu và nhận đề xuất matching.
+3. Ứng tuyển hoặc mời, đặt lịch học thử, chốt lớp, tạo phí kết nối, thanh toán qua webhook.
+4. Hoàn thành và xác nhận buổi học, đánh giá, khiếu nại.
+
+**E2E giao diện** thao tác như người dùng thật:
+
+1. Gia sư đăng ký và xác minh OTP.
+2. Admin xác minh giấy tờ và duyệt hồ sơ.
+3. Hồ sơ xuất hiện ở trang tìm kiếm, trang SEO và sitemap.
+4. Phụ huynh tạo hồ sơ con, đăng nhu cầu, mời gia sư; gia sư nhận lời; phụ huynh đặt lịch học thử; hai bên thấy số điện thoại của nhau.
+5. Kiểm tra hiển thị trên điện thoại.
+
+CI (`.github/workflows/ci.yml`) chạy toàn bộ các bước trên và build Docker image cho mỗi push hoặc PR.
+
+## Cấu trúc
+
+```
+packages/shared   zod schema, quy tắc giá, thời gian theo giờ VN, xử lý tiếng Việt; dùng chung cho API và web
+apps/api          NestJS + Prisma: API (src/main.ts) và worker (src/worker.ts)
+apps/web          Next.js App Router: trang công khai (SSR), khu phụ huynh, khu gia sư, khu admin
+docs/             phân tích sản phẩm, kiến trúc, database, luồng nghiệp vụ, kế hoạch
+```
+
+## Đưa lên production
+
+Cách nhanh nhất là một máy chủ (VPS) có Docker, trỏ domain về IP của máy:
+
+```bash
+cp .env.production.example .env.production      # điền giá trị thật
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+Stack gồm Postgres, `migrate` (áp migration và seed danh mục, chạy lại mỗi lần deploy, an toàn với dữ liệu đã có), API, **đúng 1** worker, web và Caddy (tự lấy chứng chỉ HTTPS). Cần sao lưu volume `pgdata` (và `uploads` nếu dùng `STORAGE_DRIVER=local`).
+
+Khi `NODE_ENV=production`, API và worker **từ chối khởi động** nếu cấu hình còn giá trị dành cho dev. Cần chuẩn bị:
+
+1. **SMS OTP:** tài khoản eSMS và brandname đã đăng ký.
+2. **Thanh toán:** chọn một trong hai cách.
+   - Chuyển khoản VietQR, admin đối soát: điền tài khoản ngân hàng vào `BANK_*`.
+   - PayOS: điền `PAYOS_*` và trỏ webhook tới `https://<domain>/api/payments/payos/webhook`.
+3. **Gửi email:** SMTP (`SMTP_URL`).
+4. **Lưu file:** khuyến nghị S3 hoặc Cloudflare R2 (`STORAGE_DRIVER=s3`).
+5. **Pháp lý:** luật sư rà soát `/dieu-khoan` và `/chinh-sach-bao-mat` (hiện là bản nháp theo NĐ 13/2023).
+6. **Google:** khai báo `https://<domain>/sitemap.xml` với Google Search Console.
+
+## SEO và thu hút người dùng
+
+- Có trang SSR cho từng gia sư (`/gia-su/<slug>`), cho từng môn (`/tim-gia-su/toan`) và cho từng cặp môn × tỉnh (`/tim-gia-su/toan/ha-noi`).
+- Trang môn × tỉnh có số lượng gia sư thật, khoảng học phí thật, JSON-LD, canonical và liên kết sang các tỉnh khác.
+- Trang chưa có gia sư vẫn hướng dẫn phụ huynh đăng nhu cầu, nhưng được gắn `noindex` và không đưa vào sitemap, để tránh trang mỏng nội dung.
+- `sitemap.xml` sinh tự động từ dữ liệu thật; `robots.txt` chặn các khu vực cần đăng nhập.
+
+## Tài liệu thiết kế
+
+| Tài liệu | Nội dung |
+|---|---|
+| [01 — Phân tích sản phẩm](docs/01-phan-tich-san-pham.md) | Bài toán, người dùng, phạm vi MVP, mô hình doanh thu, chỉ số |
+| [02 — Kiến trúc hệ thống](docs/02-kien-truc-he-thong.md) | Stack, modular monolith, bảo mật, chuẩn bị cho AI |
+| [03 — Thiết kế database](docs/03-thiet-ke-database.md) | Schema và các ràng buộc nghiệp vụ ở tầng DB |
+| [04 — Luồng nghiệp vụ](docs/04-luong-nghiep-vu.md) | Xác minh, ghép nối, học thử, buổi học, chat, đánh giá, khiếu nại, matching |
+| [05 — Kế hoạch triển khai](docs/05-ke-hoach-trien-khai.md) | Lộ trình theo giai đoạn, rủi ro, trạng thái hiện tại |
+
+**Trạng thái:** đã xong Giai đoạn 0 và Giai đoạn 1 (MVP marketplace), có kiểm thử tự động ở 3 tầng, CI và Docker. Để chạy thật chỉ còn cần tài khoản của các nhà cung cấp và máy chủ (xem mục *Đưa lên production* ở trên).

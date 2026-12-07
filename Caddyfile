@@ -1,0 +1,15 @@
+# Reverse proxy + HTTPS tự động (Let's Encrypt). Đặt DOMAIN trong .env.production.
+{$DOMAIN} {
+	encode zstd gzip
+	# API và Socket.IO cùng origin với web → cookie phiên an toàn, không cần CORS
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}

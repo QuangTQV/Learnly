@@ -1,0 +1,825 @@
+// Learnly — schema chính. Thiết kế chi tiết: docs/03-thiet-ke-database.md
+// Ràng buộc Prisma không biểu diễn được (exclusion constraint chống trùng lịch, CHECK)
+// nằm trong migration SQL tùy chỉnh.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm, btree_gist]
+}
+
+// ============ Định danh ============
+
+enum Role {
+  PARENT
+  TUTOR
+  STUDENT
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  DELETED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  phone           String     @unique
+  email           String?    @unique
+  passwordHash    String
+  fullName        String
+  avatarFileId    String?    @db.Uuid
+  status          UserStatus @default(ACTIVE)
+  lockReason      String?
+  phoneVerifiedAt DateTime?
+  termsAcceptedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  roles                UserRole[]
+  sessions             AuthSession[]
+  tutorProfile         TutorProfile?
+  guardianOf           StudentGuardian[]
+  ownStudentProfile    StudentProfile?           @relation("StudentAccount")
+  requests             LearningRequest[]
+  conversationLinks    ConversationParticipant[]
+  messages             Message[]
+  notifications        Notification[]
+  reviewsWritten       Review[]
+  orders               Order[]
+  disputesOpened       Dispute[]                 @relation("DisputeOpener")
+  reports              Report[]
+  engagementsAsPayer   Engagement[]              @relation("EngagementPayer")
+
+  @@map("users")
+}
+
+model UserRole {
+  userId String @db.Uuid
+  role   Role
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, role])
+  @@map("user_roles")
+}
+
+model AuthSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  userAgent  String?
+  ip         String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+enum OtpPurpose {
+  VERIFY_PHONE
+  RESET_PASSWORD
+}
+
+model OtpCode {
+  id         String     @id @default(uuid()) @db.Uuid
+  phone      String
+  purpose    OtpPurpose
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([phone, purpose, createdAt])
+  @@map("otp_codes")
+}
+
+// ============ Danh mục ============
+
+model Subject {
+  id        String  @id // mã: toan, tieng_anh, ...
+  name      String
+  category  String
+  sortOrder Int
+  isActive  Boolean @default(true)
+
+  @@map("subjects")
+}
+
+model GradeLevel {
+  id        String @id // lop_1 ... lop_12, dai_hoc, nguoi_di_lam
+  name      String
+  stage     String // tieu_hoc | thcs | thpt | dai_hoc | nguoi_lon
+  sortOrder Int
+
+  @@map("grade_levels")
+}
+
+model GoalTag {
+  id        String @id
+  name      String
+  sortOrder Int
+
+  @@map("goal_tags")
+}
+
+model Province {
+  code     Int    @id
+  name     String
+  codename String
+  wards    Ward[]
+
+  @@map("provinces")
+}
+
+model Ward {
+  code         Int      @id
+  provinceCode Int
+  name         String
+  codename     String
+  province     Province @relation(fields: [provinceCode], references: [code])
+
+  @@index([provinceCode])
+  @@map("wards")
+}
+
+// ============ Học sinh ============
+
+enum GuardianRelationship {
+  PARENT
+  SELF
+  RELATIVE
+}
+
+model StudentProfile {
+  id              String    @id @default(uuid()) @db.Uuid
+  fullName        String
+  birthYear       Int?
+  gradeLevelId    String
+  schoolName      String?
+  learningNotes   String?
+  accountUserId   String?   @unique @db.Uuid
+  consentByUserId String    @db.Uuid
+  consentAt       DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  account     User?             @relation("StudentAccount", fields: [accountUserId], references: [id])
+  guardians   StudentGuardian[]
+  requests    LearningRequest[]
+  engagements Engagement[]
+
+  @@map("student_profiles")
+}
+
+model StudentGuardian {
+  studentId      String               @db.Uuid
+  guardianUserId String               @db.Uuid
+  relationship   GuardianRelationship
+  isPrimary      Boolean              @default(true)
+  student        StudentProfile       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian       User                 @relation(fields: [guardianUserId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, guardianUserId])
+  @@index([guardianUserId])
+  @@map("student_guardians")
+}
+
+// ============ Gia sư ============
+
+enum TutorType {
+  UNIVERSITY_STUDENT
+  TEACHER
+  PROFESSIONAL
+  OTHER
+}
+
+enum TutorStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model TutorProfile {
+  userId              String      @id @db.Uuid
+  slug                String      @unique
+  headline            String      @default("")
+  bio                 String      @default("")
+  tutorType           TutorType   @default(OTHER)
+  educationSummary    String      @default("")
+  yearsExperience     Int         @default(0)
+  teachesOnline       Boolean     @default(true)
+  teachesOffline      Boolean     @default(false)
+  hourlyRate          Int         @default(0)
+  provinceCode        Int?
+  gender              Gender?
+  birthYear           Int?
+  status              TutorStatus @default(DRAFT)
+  reviewNote          String?
+  isAcceptingStudents Boolean     @default(true)
+  verifiedBadges      String[]    @default([])
+  // Số liệu tổng hợp, cập nhật qua event — dùng cho tìm kiếm & matching
+  ratingAvg           Float       @default(0)
+  ratingCount         Int         @default(0)
+  completedSessions   Int         @default(0)
+  activeEngagements   Int         @default(0)
+  lateCancelCount     Int         @default(0)
+  applicationsTotal   Int         @default(0)
+  applicationsAnswered Int        @default(0)
+  searchText          String      @default("")
+  submittedAt         DateTime?
+  approvedAt          DateTime?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects     TutorSubject[]
+  goalTags     TutorGoalTag[]
+  availability TutorAvailability[]
+  areas        TutorServiceArea[]
+  credentials  TutorCredential[]
+  suggestions  MatchSuggestion[]
+  applications RequestApplication[]
+  engagements  Engagement[]
+  reviews      Review[]
+
+  @@index([status, provinceCode])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("tutor_profiles")
+}
+
+model TutorSubject {
+  id           String       @id @default(uuid()) @db.Uuid
+  tutorId      String       @db.Uuid
+  subjectId    String
+  gradeLevelId String
+  tutor        TutorProfile @relation(fields: [tutorId], references: [userId], onDelete: Cascade)
+
+  @@unique([tutorId, subjectId, gradeLevelId])
+  @@index([subjectId, gradeLevelId])
+  @@map("tutor_subjects")
+}
+
+model TutorGoalTag {
+  tutorId   String       @db.Uuid
+  goalTagId String
+  tutor     TutorProfile @relation(fields: [tutorId], references: [userId], onDelete: Cascade)
+
+  @@id([tutorId, goalTagId])
+  @@map("tutor_goal_tags")
+}
+
+model TutorAvailability {
+  id          String       @id @default(uuid()) @db.Uuid
+  tutorId     String       @db.Uuid
+  dayOfWeek   Int
+  startMinute Int
+  endMinute   Int
+  tutor       TutorProfile @relation(fields: [tutorId], references: [userId], onDelete: Cascade)
+
+  @@index([tutorId])
+  @@map("tutor_availability")
+}
+
+model TutorServiceArea {
+  tutorId  String       @db.Uuid
+  wardCode Int
+  tutor    TutorProfile @relation(fields: [tutorId], references: [userId], onDelete: Cascade)
+
+  @@id([tutorId, wardCode])
+  @@index([wardCode])
+  @@map("tutor_service_areas")
+}
+
+enum CredentialType {
+  IDENTITY
+  DEGREE
+  STUDENT_CARD
+  TEACHING_CERT
+  LANGUAGE_CERT
+  TRANSCRIPT
+  AWARD
+}
+
+enum CredentialStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model TutorCredential {
+  id           String           @id @default(uuid()) @db.Uuid
+  tutorId      String           @db.Uuid
+  type         CredentialType
+  title        String
+  issuer       String?
+  issuedYear   Int?
+  score        String?
+  status       CredentialStatus @default(PENDING)
+  reviewedById String?          @db.Uuid
+  reviewedAt   DateTime?
+  rejectReason String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  tutor        TutorProfile     @relation(fields: [tutorId], references: [userId], onDelete: Cascade)
+  files        CredentialFile[]
+
+  @@index([tutorId])
+  @@map("tutor_credentials")
+}
+
+enum FileVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum FilePurpose {
+  AVATAR
+  CREDENTIAL
+}
+
+model FileObject {
+  id          String           @id @default(uuid()) @db.Uuid
+  ownerUserId String           @db.Uuid
+  storageKey  String           @unique
+  mimeType    String
+  sizeBytes   Int
+  sha256      String
+  visibility  FileVisibility
+  purpose     FilePurpose
+  purgeAfter  DateTime?
+  createdAt   DateTime         @default(now())
+  deletedAt   DateTime?
+  credentials CredentialFile[]
+
+  @@map("files")
+}
+
+model CredentialFile {
+  credentialId String          @db.Uuid
+  fileId       String          @db.Uuid
+  credential   TutorCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  file         FileObject      @relation(fields: [fileId], references: [id])
+
+  @@id([credentialId, fileId])
+  @@map("credential_files")
+}
+
+// ============ Nhu cầu & ghép nối ============
+
+enum LearningMode {
+  ONLINE
+  OFFLINE
+  EITHER
+}
+
+enum RequestStatus {
+  OPEN
+  MATCHED
+  CLOSED
+  EXPIRED
+  CANCELLED
+}
+
+model LearningRequest {
+  id              String        @id @default(uuid()) @db.Uuid
+  createdById     String        @db.Uuid
+  studentId       String        @db.Uuid
+  subjectId       String
+  gradeLevelId    String
+  goalTagIds      String[]      @default([])
+  description     String
+  mode            LearningMode
+  provinceCode    Int?
+  wardCode        Int?
+  addressDetail   String?
+  budgetMin       Int
+  budgetMax       Int
+  sessionsPerWeek Int
+  sessionMinutes  Int
+  preferredSlots  Json
+  tutorGenderPref Gender?
+  isDirect        Boolean       @default(false)
+  status          RequestStatus @default(OPEN)
+  expiresAt       DateTime
+  adminNotifiedAt DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  createdBy    User                 @relation(fields: [createdById], references: [id])
+  student      StudentProfile       @relation(fields: [studentId], references: [id])
+  suggestions  MatchSuggestion[]
+  applications RequestApplication[]
+  engagements  Engagement[]
+
+  @@index([status, subjectId, gradeLevelId])
+  @@index([createdById])
+  @@map("learning_requests")
+}
+
+model MatchSuggestion {
+  id               String          @id @default(uuid()) @db.Uuid
+  requestId        String          @db.Uuid
+  tutorId          String          @db.Uuid
+  score            Float
+  rank             Int
+  breakdown        Json
+  reasons          Json
+  algorithmVersion String
+  invitedAt        DateTime?
+  createdAt        DateTime        @default(now())
+  request          LearningRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  tutor            TutorProfile    @relation(fields: [tutorId], references: [userId], onDelete: Cascade)
+
+  @@unique([requestId, tutorId, algorithmVersion])
+  @@map("match_suggestions")
+}
+
+enum ApplicationOrigin {
+  TUTOR_APPLIED
+  PARENT_INVITED
+  ADMIN_PROPOSED
+  DIRECT_BOOKING
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  EXPIRED
+}
+
+model RequestApplication {
+  id               String            @id @default(uuid()) @db.Uuid
+  requestId        String            @db.Uuid
+  tutorId          String            @db.Uuid
+  origin           ApplicationOrigin
+  message          String?
+  inviteMessage    String?
+  proposedRate     Int?
+  status           ApplicationStatus @default(PENDING)
+  tutorConfirmedAt DateTime?
+  respondedAt      DateTime?
+  expiresAt        DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  request          LearningRequest   @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  tutor            TutorProfile      @relation(fields: [tutorId], references: [userId])
+  engagement       Engagement?
+  conversation     Conversation?
+
+  @@unique([requestId, tutorId])
+  @@index([tutorId, status])
+  @@map("request_applications")
+}
+
+// ============ Lớp học & buổi học ============
+
+enum EngagementStatus {
+  TRIAL_SCHEDULED
+  TRIAL_COMPLETED
+  ACTIVE
+  PAUSED
+  ENDED
+  CANCELLED
+}
+
+model Engagement {
+  id                String           @id @default(uuid()) @db.Uuid
+  requestId         String           @db.Uuid
+  applicationId     String           @unique @db.Uuid
+  tutorId           String           @db.Uuid
+  studentId         String           @db.Uuid
+  payerUserId       String           @db.Uuid
+  subjectId         String
+  gradeLevelId      String
+  mode              LearningMode
+  hourlyRate        Int
+  sessionMinutes    Int
+  status            EngagementStatus @default(TRIAL_SCHEDULED)
+  trialFeedback     String?
+  contactRevealedAt DateTime?
+  startedAt         DateTime?
+  endedAt           DateTime?
+  endReason         String?
+  endedById         String?          @db.Uuid
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  request      LearningRequest      @relation(fields: [requestId], references: [id])
+  application  RequestApplication   @relation(fields: [applicationId], references: [id])
+  tutor        TutorProfile         @relation(fields: [tutorId], references: [userId])
+  student      StudentProfile       @relation(fields: [studentId], references: [id])
+  payer        User                 @relation("EngagementPayer", fields: [payerUserId], references: [id])
+  schedules    EngagementSchedule[]
+  sessions     LessonSession[]
+  reviews      Review[]
+  orders       Order[]
+  disputes     Dispute[]
+  conversation Conversation?
+
+  @@index([tutorId, status])
+  @@index([payerUserId, status])
+  @@map("engagements")
+}
+
+model EngagementSchedule {
+  id              String     @id @default(uuid()) @db.Uuid
+  engagementId    String     @db.Uuid
+  dayOfWeek       Int
+  startMinute     Int
+  durationMinutes Int
+  effectiveFrom   DateTime   @db.Date
+  effectiveTo     DateTime?  @db.Date
+  engagement      Engagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+
+  @@index([engagementId])
+  @@map("engagement_schedules")
+}
+
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW_TUTOR
+  NO_SHOW_STUDENT
+  DISPUTED
+}
+
+model LessonSession {
+  id                String        @id @default(uuid()) @db.Uuid
+  engagementId      String        @db.Uuid
+  tutorId           String        @db.Uuid
+  isTrial           Boolean       @default(false)
+  startsAt          DateTime
+  endsAt            DateTime
+  status            SessionStatus @default(SCHEDULED)
+  cancelledById     String?       @db.Uuid
+  cancelReason      String?
+  cancelledAt       DateTime?
+  isLateCancel      Boolean       @default(false)
+  tutorSummary      String?
+  topicsCovered     String[]      @default([])
+  homework          String?
+  studentEngagement Int?
+  completedAt       DateTime?
+  parentConfirmedAt DateTime?
+  autoConfirmedAt   DateTime?
+  remindedDayAt     DateTime?
+  remindedHourAt    DateTime?
+  overdueNotifiedAt DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  engagement        Engagement    @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  disputes          Dispute[]
+
+  @@index([engagementId, startsAt])
+  @@index([tutorId, startsAt])
+  @@index([status, startsAt])
+  @@map("lesson_sessions")
+}
+
+// ============ Tin nhắn ============
+
+enum ConversationKind {
+  APPLICATION
+  ENGAGEMENT
+  SUPPORT
+}
+
+model Conversation {
+  id            String                    @id @default(uuid()) @db.Uuid
+  kind          ConversationKind
+  applicationId String?                   @unique @db.Uuid
+  engagementId  String?                   @unique @db.Uuid
+  lastMessageAt DateTime                  @default(now())
+  createdAt     DateTime                  @default(now())
+  application   RequestApplication?       @relation(fields: [applicationId], references: [id])
+  engagement    Engagement?               @relation(fields: [engagementId], references: [id])
+  participants  ConversationParticipant[]
+  messages      Message[]
+
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  conversationId String       @db.Uuid
+  userId         String       @db.Uuid
+  lastReadAt     DateTime?
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String       @id @default(uuid()) @db.Uuid
+  conversationId String       @db.Uuid
+  senderId       String?      @db.Uuid // null = tin hệ thống
+  body           String
+  flags          String[]     @default([])
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User?        @relation(fields: [senderId], references: [id])
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+// ============ Đánh giá, khiếu nại, báo cáo ============
+
+enum ReviewStatus {
+  PUBLISHED
+  PENDING_MODERATION
+  HIDDEN
+}
+
+model Review {
+  id             String       @id @default(uuid()) @db.Uuid
+  engagementId   String       @db.Uuid
+  tutorId        String       @db.Uuid
+  authorId       String       @db.Uuid
+  rating         Int
+  criteria       Json?
+  comment        String
+  tutorReply     String?
+  tutorRepliedAt DateTime?
+  status         ReviewStatus @default(PUBLISHED)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  engagement     Engagement   @relation(fields: [engagementId], references: [id])
+  tutor          TutorProfile @relation(fields: [tutorId], references: [userId])
+  author         User         @relation(fields: [authorId], references: [id])
+
+  @@unique([engagementId, authorId])
+  @@index([tutorId, status, createdAt])
+  @@map("reviews")
+}
+
+enum DisputeType {
+  NO_SHOW
+  QUALITY
+  PAYMENT
+  BEHAVIOR
+  OTHER
+}
+
+enum CaseStatus {
+  OPEN
+  RESOLVED
+  REJECTED
+}
+
+model Dispute {
+  id           String         @id @default(uuid()) @db.Uuid
+  engagementId String         @db.Uuid
+  sessionId    String?        @db.Uuid
+  openedById   String         @db.Uuid
+  type         DisputeType
+  description  String
+  status       CaseStatus     @default(OPEN)
+  resolution   String?
+  resolvedById String?        @db.Uuid
+  resolvedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  engagement   Engagement     @relation(fields: [engagementId], references: [id])
+  session      LessonSession? @relation(fields: [sessionId], references: [id])
+  openedBy     User           @relation("DisputeOpener", fields: [openedById], references: [id])
+
+  @@index([status, createdAt])
+  @@map("disputes")
+}
+
+enum ReportTarget {
+  USER
+  MESSAGE
+  REVIEW
+}
+
+model Report {
+  id           String       @id @default(uuid()) @db.Uuid
+  reporterId   String       @db.Uuid
+  targetType   ReportTarget
+  targetId     String       @db.Uuid
+  reason       String
+  details      String?
+  status       CaseStatus   @default(OPEN)
+  resolution   String?
+  resolvedById String?      @db.Uuid
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  reporter     User         @relation(fields: [reporterId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+// ============ Thanh toán ============
+
+enum OrderType {
+  CONNECTION_FEE
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  REFUNDED
+}
+
+model Order {
+  id           String               @id @default(uuid()) @db.Uuid
+  orderCode    Int                  @unique @default(autoincrement()) // số nguyên: PayOS yêu cầu, và dùng làm nội dung chuyển khoản
+  payerUserId  String               @db.Uuid
+  type         OrderType
+  engagementId String?              @db.Uuid
+  amount       Int
+  description  String
+  status       OrderStatus          @default(PENDING)
+  dueAt        DateTime
+  paidAt       DateTime?
+  refundedAt   DateTime?
+  refundReason String?
+  provider     String?
+  checkoutUrl  String?
+  remindedAt   DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  payer        User                 @relation(fields: [payerUserId], references: [id])
+  engagement   Engagement?          @relation(fields: [engagementId], references: [id])
+  transactions PaymentTransaction[]
+
+  @@index([payerUserId, status])
+  @@index([status, dueAt])
+  @@map("orders")
+}
+
+model PaymentTransaction {
+  id            String   @id @default(uuid()) @db.Uuid
+  orderId       String   @db.Uuid
+  provider      String
+  providerTxnId String
+  amount        Int
+  rawPayload    Json
+  createdAt     DateTime @default(now())
+  order         Order    @relation(fields: [orderId], references: [id])
+
+  @@unique([provider, providerTxnId])
+  @@map("payment_transactions")
+}
+
+// ============ Hệ thống ============
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String
+  data       Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@map("audit_logs")
+}
