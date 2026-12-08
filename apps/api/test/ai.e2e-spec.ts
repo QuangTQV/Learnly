@@ -15,13 +15,16 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { PrismaService } from '../src/common/prisma.service';
-import { LLM_PROVIDER, LlmProvider, LlmRequest, LlmResult } from '../src/modules/ai/llm';
+import { LLM_PROVIDER, LlmProvider, LlmRequest, LlmResult, LlmUsage } from '../src/modules/ai/llm';
 import * as P from '../src/modules/ai/prompts';
 
 const usage = { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 };
 
 class FakeLlm implements LlmProvider {
+  name = 'fake';
+  model = 'claude-opus-5-5';
   enabled = true;
+  costMicroUsd(_model: string, u: LlmUsage) { return u.inputTokens * 4 + u.outputTokens * 20; }
   calls: LlmRequest<unknown>[] = [];
   next: 'ok' | 'refused' | 'throw' = 'ok';
   async generate<T>(req: LlmRequest<T>): Promise<LlmResult<T>> {

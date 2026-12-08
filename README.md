@@ -85,7 +85,7 @@ Khi `NODE_ENV=production`, API và worker **từ chối khởi động** nếu c
 
 ## Tính năng AI
 
-Toàn bộ dùng Claude (mặc định `claude-opus-5-5`) qua một cổng gọi LLM duy nhất (`apps/api/src/modules/ai`). Cổng này lo structured output, tự chuyển sang model dự phòng khi model chính từ chối, đếm token, tính chi phí, giới hạn số lượt theo ngày và áp trần ngân sách tháng.
+Mặc định dùng Claude (`claude-opus-5-5`) qua một cổng gọi LLM duy nhất (`apps/api/src/modules/ai`). Có thể đổi nhà cung cấp: nghiệp vụ chỉ phụ thuộc interface `LlmProvider` (`llm.ts`), chỉ `anthropic.provider.ts` dùng SDK Anthropic. Thêm nhà cung cấp mới gồm 2 bước: viết một lớp `implements LlmProvider`, rồi đăng ký trong `providers.ts`. Sau đó chọn bằng `AI_PROVIDER` / `AI_MODEL`. Mỗi nhà cung cấp tự giữ bảng giá của mình; với model chưa có giá, chi phí được tính theo mức đắt nhất để trần ngân sách không bị đánh giá thấp. Lưu ý: prompt được tinh chỉnh cho Claude, nên đánh giá lại chất lượng trước khi đổi model. Cổng này lo structured output, tự chuyển sang model dự phòng khi model chính từ chối, đếm token, tính chi phí, giới hạn số lượt theo ngày và áp trần ngân sách tháng.
 
 | Ai dùng | Tính năng | Ở đâu |
 |---|---|---|

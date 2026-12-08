@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, Server } from 'http';
 import { AddressInfo } from 'net';
-import { AnthropicProvider, costMicroUsd } from './llm';
+import { AnthropicProvider, anthropicCostMicroUsd as costMicroUsd } from './anthropic.provider';
 import { lessonPlanSchema } from './prompts';
 
 /**
@@ -74,6 +74,6 @@ describe('AnthropicProvider (hợp đồng API)', () => {
   it('tính chi phí theo bảng giá (micro-USD)', () => {
     expect(costMicroUsd('claude-opus-5-5', { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(4_000_000);
     expect(costMicroUsd('claude-opus-5-5', { inputTokens: 1000, outputTokens: 1000, cacheReadTokens: 1000, cacheWriteTokens: 0 })).toBe(4000 + 20000 + 200);
-    expect(costMicroUsd('model-la', { inputTokens: 10, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(40);
+    expect(costMicroUsd('model-la', { inputTokens: 10, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })).toBe(50); // model chưa có giá: tính theo mức cao nhất
   });
 });

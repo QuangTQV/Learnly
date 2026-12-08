@@ -22,9 +22,12 @@ export const config = {
   get otpProvider() { return (process.env.OTP_PROVIDER ?? 'console') as 'console' | 'esms'; },
   get paymentProvider() { return (process.env.PAYMENT_PROVIDER ?? 'manual') as 'manual' | 'payos'; },
   get isProduction() { return process.env.NODE_ENV === 'production'; },
-  /** AI bật khi có thông tin xác thực Anthropic (API key, hoặc AI_ENABLED=true khi dùng hồ sơ `ant auth login`). */
-  get aiEnabled() { return process.env.AI_ENABLED === 'false' ? false : !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.AI_ENABLED === 'true'); },
-  get aiModel() { return process.env.AI_MODEL || 'claude-opus-5-5'; },
+  /** Nhà cung cấp LLM (xem modules/ai/providers.ts). */
+  get aiProvider() { return process.env.AI_PROVIDER || 'anthropic'; },
+  /** AI_ENABLED=true/false ghi đè; không đặt thì AI tự bật khi có thông tin xác thực của nhà cung cấp. */
+  get aiEnabledOverride(): boolean | undefined { const v = process.env.AI_ENABLED; return v === 'true' ? true : v === 'false' ? false : undefined; },
+  /** Không đặt thì dùng model mặc định của nhà cung cấp. */
+  get aiModel(): string | undefined { return process.env.AI_MODEL || undefined; },
   /** Trần chi phí AI mỗi tháng (USD); vượt thì tạm dừng tính năng AI để không phát sinh hóa đơn bất ngờ. */
   get aiMonthlyBudgetUsd() { return Number(process.env.AI_MONTHLY_BUDGET_USD ?? 100); },
   /** Số lượt AI mỗi người mỗi ngày. */

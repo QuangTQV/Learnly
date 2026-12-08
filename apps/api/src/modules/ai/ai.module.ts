@@ -9,7 +9,8 @@ import { config } from '../../common/config';
 import { ZodPipe } from '../../common/zod';
 import { CatalogModule } from '../catalog/catalog.module';
 import { AiService } from './ai.service';
-import { AnthropicProvider, LLM_PROVIDER } from './llm';
+import { LLM_PROVIDER } from './llm';
+import { createLlmProvider } from './providers';
 
 // Mỗi lượt AI tốn tiền: giới hạn tốc độ chặt hơn API thường (ngoài hạn mức theo ngày)
 const AI_THROTTLE = { default: { limit: 6, ttl: 60_000 } };
@@ -69,6 +70,6 @@ export class AiController {
 @Module({
   imports: [CatalogModule],
   controllers: [AiController],
-  providers: [AiService, { provide: LLM_PROVIDER, useFactory: () => new AnthropicProvider(config.aiModel, config.aiEnabled) }],
+  providers: [AiService, { provide: LLM_PROVIDER, useFactory: createLlmProvider }],
 })
 export class AiModule {}

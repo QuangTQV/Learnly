@@ -11,7 +11,7 @@ import { badRequest, forbidden, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { CatalogService } from '../catalog/catalog.module';
 import { NotificationsService } from '../notifications/notifications.service';
-import { Effort, LLM_PROVIDER, LlmProvider, costMicroUsd } from './llm';
+import { Effort, LLM_PROVIDER, LlmProvider } from './llm';
 import * as P from './prompts';
 
 const unavailable = (message: string) => new HttpException({ message }, HttpStatus.SERVICE_UNAVAILABLE);
@@ -88,7 +88,7 @@ export class AiService {
       result = await this.llm.generate({ system: spec.system, user: spec.prompt, schema: spec.schema, effort: spec.effort });
     } catch (e) {
       this.logger.error(`Gọi AI thất bại (${spec.feature}): ${(e as Error).message}`);
-      await this.prisma.aiGeneration.create({ data: { ...base, status: 'FAILED', model: config.aiModel, latencyMs: Date.now() - started, error: (e as Error).message.slice(0, 1000) } });
+      await this.prisma.aiGeneration.create({ data: { ...base, status: 'FAILED', model: this.llm.model, latencyMs: Date.now() - started, error: (e as Error).message.slice(0, 1000) } });
       throw unavailable('AI đang bận hoặc gặp sự cố. Vui lòng thử lại sau ít phút.');
     }
     const meta = {
@@ -97,7 +97,7 @@ export class AiService {
       outputTokens: result.usage.outputTokens,
       cacheReadTokens: result.usage.cacheReadTokens,
       cacheWriteTokens: result.usage.cacheWriteTokens,
-      costMicroUsd: costMicroUsd(result.model, result.usage),
+      costMicroUsd: this.llm.costMicroUsd(result.model, result.usage),
       latencyMs: Date.now() - started,
     };
     if (!result.ok) {
@@ -416,6 +416,6 @@ export class AiService {
       f.costUsd += (r._sum.costMicroUsd ?? 0) / 1_000_000;
       features.set(r.feature, f);
     }
-    return { enabled: this.llm.enabled, model: config.aiModel, monthCostUsd: month / 1_000_000, monthlyBudgetUsd: config.aiMonthlyBudgetUsd, last30Days: [...features.values()] };
+    return { enabled: this.llm.enabled, provider: this.llm.name, model: this.llm.model, monthCostUsd: month / 1_000_000, monthlyBudgetUsd: config.aiMonthlyBudgetUsd, last30Days: [...features.values()] };
   }
 }
