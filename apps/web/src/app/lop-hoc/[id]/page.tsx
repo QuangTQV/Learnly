@@ -47,6 +47,8 @@ function EngagementPage() {
   const [modal, setModal] = useState<null | { kind: 'complete' | 'cancel' | 'dispute'; session?: Session } | { kind: 'decision' | 'review' | 'end' | 'add' }>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Trang lớp dài nhanh theo thời gian: mặc định chỉ hiện vài buổi gần nhất
+  const [showAll, setShowAll] = useState({ upcoming: false, history: false });
 
   if (loading && !e) return <Spinner />;
   if (error || !e) return <Container className="py-10"><Empty title="Không tìm thấy lớp học">{error?.message}</Empty></Container>;
@@ -119,6 +121,11 @@ function EngagementPage() {
     );
   };
 
+  const moreButton = (key: 'upcoming' | 'history', total: number) => total > 3 && (
+    <button type="button" className="w-full px-4 py-3 text-sm font-medium text-brand-700 hover:bg-slate-50" onClick={() => setShowAll((x) => ({ ...x, [key]: !x[key] }))}>
+      {showAll[key] ? 'Thu gọn' : `Xem thêm ${total - 3} buổi`}
+    </button>
+  );
   return (
     <Container className="py-8">
       <PageHeader
@@ -162,11 +169,11 @@ function EngagementPage() {
           )}
           <section className="card overflow-hidden">
             <h2 className="border-b border-slate-100 px-4 py-3 font-semibold">Buổi học sắp tới</h2>
-            {upcoming.length ? <div className="divide-y divide-slate-100">{upcoming.map(sessionRow)}</div> : <p className="p-4 text-sm text-slate-500">{needsTrialReschedule ? 'Buổi học thử đã bị hủy — hãy đặt lại giờ học thử.' : 'Không có buổi học sắp tới.'}</p>}
+            {upcoming.length ? <div className="divide-y divide-slate-100">{(showAll.upcoming ? upcoming : upcoming.slice(0, 3)).map(sessionRow)}{moreButton('upcoming', upcoming.length)}</div> : <p className="p-4 text-sm text-slate-500">{needsTrialReschedule ? 'Buổi học thử đã bị hủy — hãy đặt lại giờ học thử.' : 'Không có buổi học sắp tới.'}</p>}
           </section>
           {!(inTrial && !history.length) && <section className="card overflow-hidden">
             <h2 className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 font-semibold"><BookOpen className="h-4 w-4" /> Nhật ký học tập</h2>
-            {history.length ? <div className="divide-y divide-slate-100">{history.map(sessionRow)}</div> : <p className="p-4 text-sm text-slate-500">Sau mỗi buổi, gia sư sẽ ghi lại nội dung đã dạy và bài tập về nhà tại đây.</p>}
+            {history.length ? <div className="divide-y divide-slate-100">{(showAll.history ? history : history.slice(0, 3)).map(sessionRow)}{moreButton('history', history.length)}</div> : <p className="p-4 text-sm text-slate-500">Sau mỗi buổi, gia sư sẽ ghi lại nội dung đã dạy và bài tập về nhà tại đây.</p>}
           </section>}
           {!inTrial && <HomeworkSection engagementId={e.id} isTutor={isTutor} live={live} />}
           <TuitionSection engagementId={e.id} isTutor={isTutor} canBill={['ACTIVE', 'PAUSED', 'ENDED'].includes(e.status)} />

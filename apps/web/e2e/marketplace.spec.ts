@@ -129,19 +129,14 @@ test('phụ huynh đăng nhu cầu, mời gia sư, gia sư nhận lời, đặt 
   await page.waitForURL(/\/phu-huynh/);
 
   await page.goto('/phu-huynh/dang-yeu-cau?subjectId=toan');
-  await page.getByRole('button', { name: 'Tạo hồ sơ học sinh' }).click();
-  const modal = page.getByRole('dialog');
-  await modal.getByLabel('Họ và tên').fill('Trần Minh Anh');
-  await modal.getByLabel('Lớp / trình độ').selectOption({ label: 'Lớp 9' });
-  await modal.getByRole('checkbox').check();
-  await modal.getByRole('button', { name: 'Lưu' }).click();
-  await expect(modal).toBeHidden();
-
-  await expect(page.getByLabel('Lớp', { exact: true })).toHaveValue('lop_9');
-  await page.getByLabel('Mô tả tình hình và mong muốn').fill('Con học lớp 9, hổng kiến thức hình học, cần ôn thi vào lớp 10 công lập trong năm nay.');
+  // Form rút gọn: tên con, môn/lớp, nơi học, ngày + buổi, học phí — không cần tạo hồ sơ học sinh riêng
+  await page.getByLabel('Tên con').fill('Trần Minh Anh');
+  await page.getByLabel('Lớp', { exact: true }).selectOption({ label: 'Lớp 9' });
   await page.getByRole('button', { name: 'Online', exact: true }).click();
-  await page.getByRole('button', { name: /Tối T2–T6/ }).click();
-  await page.getByRole('button', { name: 'Đăng yêu cầu & xem gia sư phù hợp' }).click();
+  for (const d of ['T2', 'T3', 'T4', 'T5', 'T6']) await page.getByRole('button', { name: d, exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Tối/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Xem gia sư phù hợp' }).click();
 
   await page.waitForURL(/\/phu-huynh\/yeu-cau\/[0-9a-f-]+/);
   await expect(page.getByText('Đã đăng yêu cầu!')).toBeVisible();
@@ -195,13 +190,15 @@ async function login(page: Page, phone: string, home: RegExp) {
 test('AI: phụ huynh mô tả nhu cầu bằng lời, AI điền sẵn biểu mẫu', async ({ page }) => {
   await login(page, PARENT_PHONE, /\/phu-huynh/);
   await page.goto('/phu-huynh/dang-yeu-cau');
+  await page.getByRole('button', { name: /Mô tả nhanh, AI điền giúp/ }).click();
   await page.getByPlaceholder(/^VD: Con mình lớp 9/).fill('Con mình lớp 9 yếu hình, cần ôn thi vào 10, học online tối thứ 3 và thứ 5, khoảng 200k/giờ, muốn cô giáo');
   await page.getByRole('button', { name: 'Điền vào biểu mẫu' }).click();
   await expect(page.getByText('Đã điền sẵn các mục bên dưới')).toBeVisible();
   await expect(page.getByLabel('Môn học')).toHaveValue('toan');
   await expect(page.getByLabel('Lớp', { exact: true })).toHaveValue('lop_9');
   await expect(page.getByRole('button', { name: 'Online', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByLabel('Mô tả tình hình và mong muốn')).toHaveValue(/yếu phần hình học/);
+  await page.getByRole('button', { name: /Thêm chi tiết/ }).click();
+  await expect(page.getByLabel('Ghi chú cho gia sư')).toHaveValue(/yếu phần hình học/);
 });
 
 test('AI: gia sư soạn giáo án, tạo phiếu bài tập, gửi cho lớp; phụ huynh xem đề không kèm đáp án', async ({ page, browser }) => {
@@ -365,4 +362,69 @@ test('trang chủ hiển thị tốt trên điện thoại (không tràn ngang)'
     expect(overflow, `${path} tràn ngang ${overflow}px`).toBeLessThanOrEqual(1);
   }
   await ctx.close();
+});
+
+test('chat: gửi ảnh trong lớp, người kia thấy ảnh và người gửi thấy "Đã xem"', async ({ browser }) => {
+  const parentCtx = await browser.newContext();
+  const parent = await parentCtx.newPage();
+  await login(parent, PARENT_PHONE, /\/phu-huynh/);
+  await parent.goto(classUrl);
+  await parent.getByRole('link', { name: 'Nhắn tin' }).click();
+  await parent.waitForURL(/\/tin-nhan\?c=/);
+  await parent.locator('input[type=file]').setInputFiles({ name: 'de-bai.png', mimeType: 'image/png', buffer: PNG });
+  await expect(parent.getByRole('button', { name: 'Bỏ tệp' })).toBeVisible();
+  await parent.getByLabel('Nội dung tin nhắn').fill('Cô xem giúp em đề này với ạ');
+  await expect(parent.getByRole('button', { name: 'Gửi', exact: true })).toBeEnabled();
+  await parent.getByRole('button', { name: 'Gửi', exact: true }).click();
+  await expect(parent.getByText('Cô xem giúp em đề này với ạ').last()).toBeVisible();
+  await expect(parent.getByAltText('Ảnh đính kèm')).toBeVisible();
+  await expect(parent.getByText('Đã gửi')).toBeVisible();
+
+  const tutorCtx = await browser.newContext();
+  const tutor = await tutorCtx.newPage();
+  await login(tutor, TUTOR_PHONE, /\/gia-su-panel/);
+  await tutor.goto(parent.url().replace(/^https?:\/\/[^/]+/, ''));
+  await expect(tutor.getByText('Cô xem giúp em đề này với ạ').last()).toBeVisible();
+  await expect(tutor.getByAltText('Ảnh đính kèm')).toBeVisible();
+  // Ảnh tải được bằng phiên đăng nhập của gia sư (tệp riêng tư của cuộc trò chuyện)
+  const src = await tutor.getByAltText('Ảnh đính kèm').getAttribute('src');
+  expect((await tutor.request.get(src!)).status()).toBe(200);
+
+  // Gia sư đã mở → phía phụ huynh chuyển sang "Đã xem" (realtime hoặc lần tải lại kế tiếp)
+  await expect(parent.getByText('Đã xem')).toBeVisible({ timeout: 20_000 });
+  await parentCtx.close();
+  await tutorCtx.close();
+});
+
+test('chat với Learnly: phụ huynh hỏi, admin trả lời trong trang Hỗ trợ', async ({ browser }) => {
+  const parentCtx = await browser.newContext();
+  const parent = await parentCtx.newPage();
+  await login(parent, PARENT_PHONE, /\/phu-huynh/);
+  await parent.getByRole('button', { name: 'Tài khoản' }).click();
+  await parent.getByRole('link', { name: 'Chat với Learnly' }).click();
+  await parent.waitForURL(/\/tin-nhan\?c=/);
+  await expect(parent.getByText(/Đây là kênh chat với đội ngũ Learnly/)).toBeVisible();
+  await parent.getByLabel('Nội dung tin nhắn').fill('Mình muốn đổi số điện thoại đăng nhập thì làm thế nào?');
+  await parent.getByRole('button', { name: 'Gửi', exact: true }).click();
+  await expect(parent.getByText('Mình muốn đổi số điện thoại đăng nhập thì làm thế nào?').last()).toBeVisible();
+
+  const adminCtx = await browser.newContext();
+  const admin = await adminCtx.newPage();
+  await admin.goto('/dang-nhap');
+  await admin.getByLabel('Số điện thoại').fill('0900000001');
+  await admin.getByLabel('Mật khẩu').fill('Admin@12345');
+  await admin.getByRole('button', { name: 'Đăng nhập' }).click();
+  await admin.waitForURL(/\/admin$/);
+  await admin.goto('/admin/ho-tro');
+  await expect(admin.getByText('1 cuộc trò chuyện đang chờ trả lời')).toBeVisible();
+  await admin.getByRole('button', { name: /Trần Văn Minh/ }).click();
+  await expect(admin.getByText('Mình muốn đổi số điện thoại đăng nhập thì làm thế nào?').last()).toBeVisible();
+  await admin.getByLabel('Nội dung tin nhắn').fill('Chào anh, anh vào Tài khoản → Đổi số điện thoại, Learnly sẽ gửi OTP tới số mới ạ.');
+  await admin.getByRole('button', { name: 'Gửi', exact: true }).click();
+  await expect(admin.getByText('Không có cuộc nào đang chờ trả lời')).toBeVisible();
+
+  await expect(parent.getByText(/Learnly sẽ gửi OTP tới số mới/).last()).toBeVisible({ timeout: 20_000 });
+  await expect(parent.getByText('Hỗ trợ Learnly').first()).toBeVisible();
+  await parentCtx.close();
+  await adminCtx.close();
 });

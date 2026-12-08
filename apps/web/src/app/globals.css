@@ -24,9 +24,11 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 @layer components {
   .card { @apply rounded-2xl border border-slate-200 bg-white shadow-sm; }
   .input {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-[15px] outline-none transition
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base outline-none md:text-[15px] transition
       placeholder:text-slate-400 focus:border-brand-600 focus:ring-4 focus:ring-brand-100 disabled:bg-slate-100;
   }
+  /* Mở rộng vùng bấm của nút biểu tượng nhỏ lên ~40px mà không đổi bố cục */
+  .tap { @apply relative after:absolute after:-inset-2.5 after:content-['']; }
   .label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
   .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium; }
   .link { @apply font-medium text-brand-700 hover:text-brand-800 hover:underline; }
@@ -41,3 +43,8 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* iPhone tự phóng to khi bấm vào ô nhập chữ dưới 16px — giữ 16px trên màn hình nhỏ cho mọi ô */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px; }
+}

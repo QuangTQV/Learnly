@@ -83,6 +83,26 @@ export function countFittingSessions(a: WeeklySlot[], b: WeeklySlot[], duration:
   return days;
 }
 
+/**
+ * Lịch rảnh còn lại sau khi trừ các khung đã có lớp cố định (cùng thứ, giao nhau thì cắt bỏ phần giao).
+ * Dùng cho xếp hạng: gia sư khai rảnh tối T2–T6 nhưng đã kín lớp thì không còn được coi là "khớp lịch".
+ */
+export function subtractBusy(slots: WeeklySlot[], busy: { dayOfWeek: number; startMinute: number; endMinute: number }[]): WeeklySlot[] {
+  const out: WeeklySlot[] = [];
+  for (const slot of slots) {
+    let pieces = [{ start: slot.startMinute, end: slot.endMinute }];
+    for (const b of busy) {
+      if (b.dayOfWeek !== slot.dayOfWeek) continue;
+      pieces = pieces.flatMap((p) => {
+        if (b.endMinute <= p.start || b.startMinute >= p.end) return [p];
+        return [{ start: p.start, end: b.startMinute }, { start: b.endMinute, end: p.end }].filter((x) => x.end > x.start);
+      });
+    }
+    for (const p of pieces) out.push({ dayOfWeek: slot.dayOfWeek, startMinute: p.start, endMinute: p.end });
+  }
+  return out;
+}
+
 export function formatSlot(s: WeeklySlot): string {
   return `${DAY_SHORT[s.dayOfWeek]} ${minuteToHHMM(s.startMinute)}–${minuteToHHMM(s.endMinute)}`;
 }

@@ -68,7 +68,7 @@ function TransferModal({ order, info, onClose }: { order: Order; info: Checkout;
   const row = (label: string, value: string, key: string) => (
     <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
       <div><p className="text-xs text-slate-500">{label}</p><p className="font-semibold">{value}</p></div>
-      <button onClick={() => copy(key, value)} className="p-1 text-slate-500 hover:text-brand-700" aria-label="Sao chép">{copied === key ? '✓' : <Copy className="h-4 w-4" />}</button>
+      <button onClick={() => copy(key, value)} className="tap p-1 text-slate-500 hover:text-brand-700" aria-label="Sao chép">{copied === key ? '✓' : <Copy className="h-4 w-4" />}</button>
     </div>
   );
   return (

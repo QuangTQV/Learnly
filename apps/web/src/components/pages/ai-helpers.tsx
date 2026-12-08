@@ -99,7 +99,7 @@ export function AiSessionNote({ sessionId, onApply }: { sessionId: string; onApp
 
 /** Phụ huynh: mô tả tự do → AI điền sẵn biểu mẫu tìm gia sư. */
 export function AiRequestAssist({ onApply }: { onApply: (o: RequestAssistOutput) => void }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [missing, setMissing] = useState<string[] | null>(null);
   const ai = useAiCall<RequestAssistOutput>('/ai/request-assist');

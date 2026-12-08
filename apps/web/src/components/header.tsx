@@ -1,5 +1,5 @@
 'use client';
-import { Bell, BookOpen, Briefcase, CalendarDays, GraduationCap, Home, LogOut, Menu, MessageCircle, Search, Shield, User, X } from 'lucide-react';
+import { Bell, BookOpen, Briefcase, CalendarDays, GraduationCap, Home, LifeBuoy, LogOut, Menu, MessageCircle, Search, Shield, User, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -73,6 +73,7 @@ export function Header() {
                       <p className="text-xs text-slate-500">{me.phoneVerified ? 'Đã xác minh SĐT' : 'Chưa xác minh SĐT'}</p>
                     </div>
                     <Link href="/tai-khoan" className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50"><User className="h-4 w-4" /> Tài khoản</Link>
+                    <Link href="/tin-nhan?ho-tro=1" className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50"><LifeBuoy className="h-4 w-4" /> Chat với Learnly</Link>
                     {isAdmin && <Link href="/admin" className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-slate-50"><Shield className="h-4 w-4" /> Quản trị</Link>}
                     <button onClick={logout} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-rose-600 hover:bg-slate-50"><LogOut className="h-4 w-4" /> Đăng xuất</button>
                   </div>
@@ -110,7 +111,7 @@ function TabLink({ href, icon: Icon, label, badge, match }: { href: string; icon
   const active = match ? match(pathname) : pathname === href || pathname.startsWith(href + '/');
   return (
     <Link href={href} aria-current={active ? 'page' : undefined}
-      className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium ${active ? 'text-brand-700' : 'text-slate-500'}`}>
+      className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-xs font-medium ${active ? 'text-brand-700' : 'text-slate-500'}`}>
       <span className="relative">
         <Icon className={`h-[22px] w-[22px] ${active ? 'stroke-[2.4]' : ''}`} />
         {!!badge && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[10px] font-bold leading-4 text-white">{badge > 9 ? '9+' : badge}</span>}

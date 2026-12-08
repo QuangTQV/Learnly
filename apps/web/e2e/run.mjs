@@ -63,10 +63,10 @@ try {
   run('npx nest build', api);
   const apiEnv = {
     DATABASE_URL: dbUrl, API_PORT: String(API_PORT), APP_URL: `http://localhost:${WEB_PORT}`,
-    RATE_LIMIT_PER_MIN: '10000', STORAGE_LOCAL_DIR: join(work, 'storage'), SMTP_URL: '', OTP_PROVIDER: 'console', PAYMENT_PROVIDER: 'manual',
+    RATE_LIMIT_PER_MIN: '10000', AUTH_RATE_LIMIT_PER_MIN: '1000', STORAGE_LOCAL_DIR: join(work, 'storage'), SMTP_URL: '', OTP_PROVIDER: 'console', PAYMENT_PROVIDER: 'manual',
     NODE_ENV: 'test',
     // AI chạy thật qua SDK, chỉ trỏ tới server giả lập Anthropic
-    ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: `http://127.0.0.1:${MOCK_AI_PORT}`,
+    AI_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: `http://127.0.0.1:${MOCK_AI_PORT}`,
   };
   start('node', ['dist/main.js'], api, apiEnv, apiLog);
   await waitFor(`http://localhost:${API_PORT}/api/health`);

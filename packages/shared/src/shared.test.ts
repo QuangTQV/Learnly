@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeVi, normalizePhoneVN, detectContactInfo, calcConnectionFee,
-  fromVnLocal, toVnParts, countFittingSessions, describeWeeklySchedule,
+  fromVnLocal, toVnParts, countFittingSessions, describeWeeklySchedule, subtractBusy,
 } from './index';
 
 test('normalizeVi bỏ dấu và chuẩn hóa', () => {
@@ -95,7 +95,7 @@ test('schema ngân hàng và hóa đơn', () => {
   assert.equal(createInvoiceSchema.safeParse({ period: '2026-13', sessionIds: [] }).success, false);
 });
 
-import { bankNameMatches, detectPrepaymentRequest } from './index';
+import { bankNameMatches, detectPrepaymentRequest, parseTutorQuery } from './index';
 
 test('bankNameMatches: không dấu, không phân biệt hoa thường', () => {
   assert.equal(bankNameMatches('NGUYEN THI LAN', 'Nguyễn  Thị Lan'), true);
@@ -119,4 +119,43 @@ test('describeWeeklySchedule gộp ngày cùng giờ và dãy liên tiếp', () 
   assert.equal(describeWeeklySchedule(at([2, 5], 1080)), 'T3, T6 · 18:00');
   assert.equal(describeWeeklySchedule([...at([2, 5], 1080), ...at([0], 480)]), 'T3, T6 · 18:00; CN · 08:00');
   assert.equal(describeWeeklySchedule(at([1, 2, 3, 5], 1110)), 'T2–T4, T6 · 18:30');
+});
+
+test('subtractBusy cắt bỏ khung đã có lớp khỏi lịch rảnh', () => {
+  const slots = [{ dayOfWeek: 2, startMinute: 1050, endMinute: 1290 }, { dayOfWeek: 4, startMinute: 1080, endMinute: 1260 }];
+  // T3 17:30–21:30 có lớp 18:00–19:30 → còn 17:30–18:00 và 19:30–21:30; T5 không bị ảnh hưởng
+  assert.deepEqual(subtractBusy(slots, [{ dayOfWeek: 2, startMinute: 1080, endMinute: 1170 }]), [
+    { dayOfWeek: 2, startMinute: 1050, endMinute: 1080 }, { dayOfWeek: 2, startMinute: 1170, endMinute: 1290 },
+    { dayOfWeek: 4, startMinute: 1080, endMinute: 1260 },
+  ]);
+  // Lớp phủ kín cả khung → khung biến mất
+  assert.deepEqual(subtractBusy([slots[1]], [{ dayOfWeek: 4, startMinute: 1000, endMinute: 1300 }]), []);
+  // Sau khi trừ, chỉ còn 1 buổi 90 phút khớp thay vì 2
+  const pref = [{ dayOfWeek: 2, startMinute: 1080, endMinute: 1260 }, { dayOfWeek: 4, startMinute: 1080, endMinute: 1260 }];
+  const net = subtractBusy(slots, [{ dayOfWeek: 2, startMinute: 1080, endMinute: 1170 }, { dayOfWeek: 2, startMinute: 1170, endMinute: 1260 }]);
+  assert.equal(countFittingSessions(net, pref, 90), 1);
+});
+
+test('parseTutorQuery: hiểu câu tìm kiếm tự nhiên', () => {
+  assert.deepEqual(parseTutorQuery('toán lớp 11, yếu phần hình học không gian'), { subjectId: 'toan', gradeLevelId: 'lop_11', terms: ['hinh', 'gian'], phrase: 'hinh hoc khong gian' });
+  assert.deepEqual(parseTutorQuery('Con cần ôn thi vào 10 môn văn, học online'), { subjectId: 'ngu_van', gradeLevelId: 'lop_9', mode: 'ONLINE', terms: [], phrase: '' });
+  assert.equal(parseTutorQuery('tiếng anh giao tiếp').subjectId, 'tieng_anh');
+  assert.equal(parseTutorQuery('IELTS 7.0').subjectId, 'tieng_anh');
+  assert.equal(parseTutorQuery('lý lớp 10').subjectId, 'vat_ly');
+  // Tên người: "Văn", "Hòa" không bị hiểu nhầm là môn
+  assert.deepEqual(parseTutorQuery('Nguyễn Văn Hòa'), { terms: ['nguyen', 'van', 'hoa'], phrase: 'nguyen van hoa' });
+  assert.deepEqual(parseTutorQuery('lớp 12'), { gradeLevelId: 'lop_12', terms: [], phrase: '' });
+});
+
+test('parseTutorQuery: tỉnh, học phí, loại gia sư, gõ sai', () => {
+  const a = parseTutorQuery('cô giáo dạy toán lớp 9 ở Hà Nội dưới 200k');
+  assert.equal(a.provinceCode, 1); assert.equal(a.maxRate, 200_000); assert.equal(a.tutorType, 'TEACHER'); assert.equal(a.subjectId, 'toan'); assert.equal(a.gradeLevelId, 'lop_9');
+  assert.equal(parseTutorQuery('tiếng anh sài gòn khoảng 250 nghìn/giờ').provinceCode, 79);
+  assert.equal(parseTutorQuery('tiếng anh sài gòn khoảng 250 nghìn/giờ').maxRate, 300_000);
+  assert.equal(parseTutorQuery('sinh viên dạy hóa học tp hcm').tutorType, 'UNIVERSITY_STUDENT');
+  assert.equal(parseTutorQuery('tona lop 10').subjectId, 'toan');
+  assert.equal(parseTutorQuery('tieng ang giao tiep').subjectId, 'tieng_anh');
+  assert.equal(parseTutorQuery('vat lyy 12').subjectId, 'vat_ly');
+  // Không đoán bừa: "tin" đứng một mình (không có lớp) không thành môn Tin học
+  assert.equal(parseTutorQuery('tin cậy').subjectId, undefined);
 });

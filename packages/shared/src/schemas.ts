@@ -109,7 +109,8 @@ export const learningRequestSchema = z
     subjectId: z.string(),
     gradeLevelId: z.string(),
     goalTagIds: z.array(z.string()).max(5).default([]),
-    description: z.string().trim().min(20, 'Mô tả tối thiểu 20 ký tự: tình hình hiện tại, mục tiêu…').max(2000),
+    /** Không bắt buộc: phụ huynh chỉ cần chọn môn, lớp, nơi học, buổi học, học phí */
+    description: z.string().trim().max(2000).default(''),
     mode: z.enum(LEARNING_MODES),
     provinceCode: z.number().int().nullable().optional(),
     wardCode: z.number().int().nullable().optional(),
@@ -196,7 +197,11 @@ export const resolveCaseSchema = z.object({
 });
 
 // ---------- Tin nhắn ----------
-export const sendMessageSchema = z.object({ body: z.string().trim().min(1).max(4000) });
+export const MAX_MESSAGE_FILES = 6;
+export const sendMessageSchema = z.object({
+  body: z.string().trim().max(4000).default(''),
+  fileIds: z.array(z.string().uuid()).max(MAX_MESSAGE_FILES, `Tối đa ${MAX_MESSAGE_FILES} tệp mỗi tin nhắn`).default([]),
+}).refine((v) => v.body.length > 0 || v.fileIds.length > 0, { message: 'Nhập tin nhắn hoặc đính kèm ảnh', path: ['body'] });
 
 // ---------- Admin ----------
 export const reasonSchema = z.object({ reason: z.string().trim().min(5).max(1000) });

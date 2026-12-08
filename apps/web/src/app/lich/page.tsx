@@ -37,7 +37,7 @@ function FeedBox() {
       {data?.url ? (
         <>
           <div className="flex items-center gap-2 rounded-lg bg-slate-50 p-2.5"><span className="truncate">{data.url}</span>
-            <button className="shrink-0 text-brand-700" aria-label="Sao chép link lịch" onClick={async () => { await navigator.clipboard.writeText(data.url!); setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy className="h-4 w-4" /></button>
+            <button className="tap shrink-0 text-brand-700" aria-label="Sao chép link lịch" onClick={async () => { await navigator.clipboard.writeText(data.url!); setCopied(true); setTimeout(() => setCopied(false), 1500); }}><Copy className="h-4 w-4" /></button>
           </div>
           {copied && <p className="text-xs text-emerald-700">Đã sao chép</p>}
           <details className="text-slate-600"><summary className="cursor-pointer font-medium text-slate-800">Hướng dẫn thêm lịch</summary>
@@ -76,12 +76,12 @@ function CalendarPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div>
           <div className="mb-4 flex items-center justify-between gap-2">
-            <Button variant="outline" size="sm" onClick={() => setWeek(addDaysIso(week, -7))} aria-label="Tuần trước"><ChevronLeft className="h-4 w-4" /></Button>
+            <Button variant="outline" size="sm" className="h-10 w-10 !p-0" onClick={() => setWeek(addDaysIso(week, -7))} aria-label="Tuần trước"><ChevronLeft className="h-4 w-4" /></Button>
             <div className="text-center">
               <p className="font-semibold">{week.split('-').reverse().slice(0, 2).join('/')} – {addDaysIso(week, 6).split('-').reverse().slice(0, 2).join('/')}</p>
               {week !== mondayOf(today) && <button className="link text-xs" onClick={() => setWeek(mondayOf(today))}>Về tuần này</button>}
             </div>
-            <Button variant="outline" size="sm" onClick={() => setWeek(addDaysIso(week, 7))} aria-label="Tuần sau"><ChevronRight className="h-4 w-4" /></Button>
+            <Button variant="outline" size="sm" className="h-10 w-10 !p-0" onClick={() => setWeek(addDaysIso(week, 7))} aria-label="Tuần sau"><ChevronRight className="h-4 w-4" /></Button>
           </div>
           <Alert>{error?.message}</Alert>
           {loading && !data ? <Spinner /> : (

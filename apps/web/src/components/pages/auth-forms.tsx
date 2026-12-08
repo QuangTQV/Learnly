@@ -93,7 +93,7 @@ export function RegisterForm() {
             className={`rounded-xl border p-3 text-center transition ${role === r.value ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-100' : 'border-slate-200 hover:border-slate-300'}`}>
             <r.icon className={`mx-auto h-6 w-6 ${role === r.value ? 'text-brand-700' : 'text-slate-400'}`} />
             <p className="mt-1 text-sm font-semibold">{r.title}</p>
-            <p className="text-[11px] leading-tight text-slate-500">{r.desc}</p>
+            <p className="text-xs leading-tight text-slate-500">{r.desc}</p>
           </button>
         ))}
       </div>

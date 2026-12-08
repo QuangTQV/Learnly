@@ -186,7 +186,7 @@ function Editor() {
                     {c.rejectReason && <p className="text-sm text-rose-600">{c.rejectReason}</p>}
                   </div>
                   <Badge color={c.status === 'VERIFIED' ? 'green' : c.status === 'REJECTED' ? 'red' : 'amber'}>{LABELS.credentialStatus[c.status as keyof typeof LABELS.credentialStatus]}</Badge>
-                  {c.status !== 'VERIFIED' && <button onClick={() => sCred.run(async () => setData(await del<TutorMe>(`/tutor/me/credentials/${c.id}`)))} className="p-1 text-slate-400 hover:text-rose-600" aria-label="Xóa"><Trash2 className="h-4 w-4" /></button>}
+                  {c.status !== 'VERIFIED' && <button onClick={() => sCred.run(async () => setData(await del<TutorMe>(`/tutor/me/credentials/${c.id}`)))} className="tap p-1 text-slate-400 hover:text-rose-600" aria-label="Xóa"><Trash2 className="h-4 w-4" /></button>}
                 </div>
               ))}
             </div>

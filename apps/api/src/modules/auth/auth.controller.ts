@@ -12,6 +12,9 @@ import { ZodPipe } from '../../common/zod';
 import { AuthService } from './auth.service';
 import { OtpService } from './otp.service';
 
+/** Giới hạn đăng nhập/đăng ký theo IP mỗi phút; mặc định 10, bộ test UI nâng lên qua AUTH_RATE_LIMIT_PER_MIN. */
+const authLimit = () => Number(process.env.AUTH_RATE_LIMIT_PER_MIN ?? 10);
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService, private readonly otp: OtpService) {}
@@ -28,7 +31,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: authLimit, ttl: 60_000 } })
   @Post('register')
   async register(
     @Body(new ZodPipe(registerSchema)) body: z.infer<typeof registerSchema>,
@@ -42,7 +45,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: authLimit, ttl: 60_000 } })
   @HttpCode(200)
   @Post('login')
   async login(@Body(new ZodPipe(loginSchema)) body: z.infer<typeof loginSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -90,7 +93,7 @@ export class AuthController {
     return { ok: true };
   }
 
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: authLimit, ttl: 60_000 } })
   @HttpCode(200)
   @Post('verify-phone')
   async verifyPhone(@CurrentUser() user: AuthUser, @Body(new ZodPipe(otpVerifySchema)) body: z.infer<typeof otpVerifySchema>) {
@@ -99,7 +102,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: authLimit, ttl: 60_000 } })
   @HttpCode(200)
   @Post('reset-password')
   async resetPassword(@Body(new ZodPipe(resetPasswordSchema)) body: z.infer<typeof resetPasswordSchema>) {

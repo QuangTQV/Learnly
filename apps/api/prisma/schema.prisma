@@ -368,6 +368,8 @@ enum FilePurpose {
   AVATAR
   CREDENTIAL
   HOMEWORK
+  /// Ảnh/PDF gửi trong tin nhắn — chỉ người trong cuộc trò chuyện xem được
+  CHAT
 }
 
 model FileObject {
@@ -638,6 +640,8 @@ model Conversation {
   kind          ConversationKind
   applicationId String?                   @unique @db.Uuid
   engagementId  String?                   @unique @db.Uuid
+  /// Hội thoại hỗ trợ: mỗi người dùng tối đa một cuộc với Learnly
+  supportUserId String?                   @unique @db.Uuid
   lastMessageAt DateTime                  @default(now())
   createdAt     DateTime                  @default(now())
   application   RequestApplication?       @relation(fields: [applicationId], references: [id])
@@ -652,6 +656,8 @@ model ConversationParticipant {
   conversationId String       @db.Uuid
   userId         String       @db.Uuid
   lastReadAt     DateTime?
+  /// Lần cuối đã báo (push/thông báo) cho người này về tin chưa đọc — để không báo trùng
+  notifiedAt     DateTime?
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -666,6 +672,8 @@ model Message {
   senderId       String?      @db.Uuid // null = tin hệ thống
   body           String
   flags          String[]     @default([])
+  /// File đính kèm (FilePurpose.CHAT)
+  fileIds        String[]     @default([])
   createdAt      DateTime     @default(now())
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User?        @relation(fields: [senderId], references: [id])

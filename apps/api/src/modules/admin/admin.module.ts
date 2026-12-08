@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { AuthUser, CurrentUser, Roles } from '../../common/auth';
 import { ZodPipe } from '../../common/zod';
 import { CatalogModule } from '../catalog/catalog.module';
+import { MatchingModule } from '../matching/matching.module';
+import { MatchingService } from '../matching/matching.service';
 import { RequestsModule } from '../requests/requests.module';
 import { RequestsService } from '../requests/requests.service';
 import { TutorsModule } from '../tutors/tutors.module';
@@ -18,9 +20,12 @@ const moderation = z.object({ publish: z.boolean() });
 @Roles('ADMIN')
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly admin: AdminService, private readonly requests: RequestsService) {}
+  constructor(private readonly admin: AdminService, private readonly requests: RequestsService, private readonly matching: MatchingService) {}
 
   @Get('overview') overview() { return this.admin.overview(); }
+
+  @Get('matching/metrics')
+  matchingMetrics(@Query('days') days?: string) { return this.matching.metrics(Math.min(Math.max(Number(days) || 90, 7), 365)); }
 
   @Get('tutors')
   tutors(@Query('status') status?: TutorStatus, @Query('q') q?: string) { return this.admin.listTutors(status || undefined, q || undefined); }
@@ -101,5 +106,5 @@ export class AdminController {
 }
 
 
-@Module({ imports: [CatalogModule, RequestsModule, TutorsModule], controllers: [AdminController], providers: [AdminService] })
+@Module({ imports: [CatalogModule, MatchingModule, RequestsModule, TutorsModule], controllers: [AdminController], providers: [AdminService] })
 export class AdminModule {}

@@ -93,7 +93,7 @@ function Dashboard() {
                     <p className="truncate font-medium">{s.fullName}{s.accountUserId ? ' (bạn)' : ''}</p>
                     <p className="text-xs text-slate-500">{catalog?.grades.find((g) => g.id === s.gradeLevelId)?.name}</p>
                   </div>
-                  <button onClick={() => setEditing(s)} className="p-1 text-slate-400 hover:text-slate-700" aria-label="Sửa"><Pencil className="h-4 w-4" /></button>
+                  <button onClick={() => setEditing(s)} className="tap p-1 text-slate-400 hover:text-slate-700" aria-label="Sửa"><Pencil className="h-4 w-4" /></button>
                 </div>
               ))}
             </div>

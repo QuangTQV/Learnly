@@ -9,7 +9,6 @@ import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { PrismaService, Tx } from '../../common/prisma.service';
 import { CatalogService } from '../catalog/catalog.module';
 import { MatchingService } from '../matching/matching.service';
-import { scoreTutor } from '../matching/scoring';
 import { MessagingService } from '../messaging/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -488,19 +487,8 @@ export class RequestsService {
   }
 
   /** Dùng cho admin: chấm điểm 1 gia sư bất kỳ với 1 nhu cầu (giải thích vì sao phù hợp/không). */
-  async explainFit(requestId: string, tutorId: string) {
-    const r = await this.prisma.learningRequest.findUniqueOrThrow({ where: { id: requestId } });
-    const t = await this.prisma.tutorProfile.findUniqueOrThrow({
-      where: { userId: tutorId },
-      include: { subjects: { where: { subjectId: r.subjectId } }, goalTags: true, availability: true, areas: r.wardCode ? { where: { wardCode: r.wardCode } } : { take: 0 } },
-    });
-    const names = await this.catalog.lookup();
-    return scoreTutor(this.matching.toRequestInput(r), {
-      id: t.userId, hourlyRate: t.hourlyRate, yearsExperience: t.yearsExperience, teachesOnline: t.teachesOnline,
-      teachesOffline: t.teachesOffline, servesWard: t.areas.length > 0, gradeLevelIds: t.subjects.map((s) => s.gradeLevelId),
-      goalTagIds: t.goalTags.map((g) => g.goalTagId), availability: t.availability, ratingAvg: t.ratingAvg, ratingCount: t.ratingCount,
-      completedSessions: t.completedSessions, verifiedBadges: t.verifiedBadges, lateCancelCount: t.lateCancelCount,
-      responseRate: t.applicationsTotal >= 3 ? t.applicationsAnswered / t.applicationsTotal : null, gender: t.gender,
-    }, names.goals);
+  explainFit(requestId: string, tutorId: string) {
+    return this.matching.explainFit(requestId, tutorId);
   }
+
 }

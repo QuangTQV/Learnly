@@ -29,7 +29,7 @@ const statusColor = { SENT: 'amber', PARENT_MARKED_PAID: 'blue', PAID: 'green', 
 function CopyText({ value, label }: { value: string; label: string }) {
   const [done, setDone] = useState(false);
   return (
-    <button type="button" className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-brand-700 hover:bg-brand-50" aria-label={`Sao chép ${label}`}
+    <button type="button" className="tap inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-brand-700 hover:bg-brand-50" aria-label={`Sao chép ${label}`}
       onClick={async () => { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1500); }}>
       {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
     </button>

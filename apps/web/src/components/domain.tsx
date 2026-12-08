@@ -104,7 +104,7 @@ export function WeeklySlotEditor({ value, onChange }: { value: WeeklySlot[]; onC
                     <TimeSelect value={s.startMinute} onChange={(v) => update(i, { startMinute: v, endMinute: Math.max(s.endMinute, v + 30) })} />
                     <span className="text-slate-400">–</span>
                     <TimeSelect value={s.endMinute} min={s.startMinute} onChange={(v) => update(i, { endMinute: v })} />
-                    <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="p-1 text-slate-400 hover:text-rose-600" aria-label="Xóa"><Trash2 className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="tap p-1 text-slate-400 hover:text-rose-600" aria-label="Xóa"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 ))}
                 <button type="button" onClick={() => onChange([...value, { dayOfWeek: d, startMinute: 1080, endMinute: 1260 }])} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-brand-700 hover:bg-brand-50">
@@ -186,7 +186,7 @@ export function RequestSummary({ r, showDescription = true }: { r: RequestView; 
         <Badge color="blue">{LABELS.mode[r.mode]}</Badge>
         {r.goals.map((g) => <Badge key={g} color="violet">{g}</Badge>)}
       </div>
-      {showDescription && <p className="whitespace-pre-line text-slate-700">{r.description}</p>}
+      {showDescription && r.description && <p className="whitespace-pre-line text-slate-700">{r.description}</p>}
       <div className="grid gap-x-6 gap-y-1 text-sm text-slate-600 sm:grid-cols-2">
         <p>💰 Ngân sách: <b className="text-slate-800">{budgetText(r.budgetMin, r.budgetMax)}</b></p>
         <p><Clock className="mr-1 inline h-4 w-4" />{r.sessionsPerWeek} buổi/tuần × {r.sessionMinutes} phút</p>

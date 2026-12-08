@@ -9,9 +9,11 @@ const items = [
   ['/admin', 'Tổng quan'],
   ['/admin/gia-su', 'Duyệt gia sư'],
   ['/admin/yeu-cau', 'Ghép lớp'],
+  ['/admin/ho-tro', 'Hỗ trợ'],
   ['/admin/khieu-nai', 'Khiếu nại & kiểm duyệt'],
   ['/admin/thanh-toan', 'Thanh toán'],
   ['/admin/nguoi-dung', 'Người dùng'],
+  ['/admin/thuat-toan', 'Thuật toán'],
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {

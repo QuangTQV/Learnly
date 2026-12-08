@@ -53,11 +53,13 @@ export class FilesService {
     if (!f || f.ownerUserId !== userId || f.visibility !== 'PUBLIC' || f.deletedAt) throw badRequest('File không hợp lệ');
   }
 
-  async assertOwnedPrivate(fileIds: string[], userId: string, purpose: 'CREDENTIAL' | 'HOMEWORK' = 'CREDENTIAL') {
+  async assertOwnedPrivate(fileIds: string[], userId: string, purpose: 'CREDENTIAL' | 'HOMEWORK' | 'CHAT' = 'CREDENTIAL') {
     const files = await this.prisma.fileObject.findMany({
       where: { id: { in: fileIds }, ownerUserId: userId, purpose, deletedAt: null },
     });
-    if (files.length !== new Set(fileIds).size) throw badRequest(purpose === 'HOMEWORK' ? 'Ảnh bài làm không hợp lệ' : 'File giấy tờ không hợp lệ');
+    if (files.length !== new Set(fileIds).size) {
+      throw badRequest(purpose === 'HOMEWORK' ? 'Ảnh bài làm không hợp lệ' : purpose === 'CHAT' ? 'Tệp đính kèm không hợp lệ' : 'File giấy tờ không hợp lệ');
+    }
   }
 
   /** Ảnh bài làm: gia sư và phụ huynh/người giám hộ của lớp được xem. */
@@ -71,13 +73,24 @@ export class FilesService {
     return e.tutorId === userId || e.payerUserId === userId || e.student.guardians.some((g) => g.guardianUserId === userId);
   }
 
+  /** Tệp gửi trong tin nhắn: người trong cuộc trò chuyện (kể cả chủ hội thoại hỗ trợ) được xem. */
+  private async canReadChat(fileId: string, userId: string) {
+    const m = await this.prisma.message.findFirst({
+      where: { fileIds: { has: fileId } },
+      select: { conversation: { select: { supportUserId: true, participants: { where: { userId }, select: { userId: true } } } } },
+    });
+    return !!m && (m.conversation.participants.length > 0 || m.conversation.supportUserId === userId);
+  }
+
   async read(fileId: string, user: AuthUser | undefined, ip?: string) {
     const f = await this.prisma.fileObject.findUnique({ where: { id: fileId } });
     if (!f || f.deletedAt) throw notFound('File');
     if (f.visibility === 'PRIVATE') {
       const isOwner = user?.id === f.ownerUserId;
       const isAdmin = !!user?.roles.includes('ADMIN');
-      const isClassMember = !isOwner && !!user && f.purpose === 'HOMEWORK' && (await this.canReadHomework(f.id, user.id));
+      const isClassMember = !isOwner && !!user && (
+        (f.purpose === 'HOMEWORK' && (await this.canReadHomework(f.id, user.id)))
+        || (f.purpose === 'CHAT' && (await this.canReadChat(f.id, user.id))));
       if (!isOwner && !isAdmin && !isClassMember) throw forbidden();
       // Mọi lượt admin xem giấy tờ cá nhân đều được ghi lại
       if (isAdmin && !isOwner && !isClassMember) {

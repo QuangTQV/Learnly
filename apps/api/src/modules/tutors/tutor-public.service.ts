@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { addDaysIso, fromVnLocal, normalizeVi, TutorSearchInput, vnDateIso, bankNameMatches } from '@learnly/shared';
+import { addDaysIso, fromVnLocal, parseTutorQuery, TutorSearchInput, vnDateIso, bankNameMatches } from '@learnly/shared';
 import { notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { CatalogService } from '../catalog/catalog.module';
@@ -26,7 +26,35 @@ export class TutorPublicService {
     private readonly files: FilesService,
   ) {}
 
-  async search(q: TutorSearchInput) {
+  async search(input: TutorSearchInput) {
+    // Hiểu câu tự nhiên: "toán lớp 11, yếu hình học không gian" → lọc môn + lớp, phần còn lại chỉ để xếp hạng
+    const parsed = input.q ? parseTutorQuery(input.q) : null;
+    const interpreted = parsed && (parsed.subjectId || parsed.gradeLevelId || parsed.mode || parsed.provinceCode || parsed.maxRate || parsed.tutorType)
+      ? {
+        subjectId: parsed.subjectId ?? null, gradeLevelId: parsed.gradeLevelId ?? null, mode: parsed.mode ?? null,
+        provinceCode: parsed.provinceCode ?? null, maxRate: parsed.maxRate ?? null, tutorType: parsed.tutorType ?? null,
+      } : null;
+    // Bộ lọc người dùng chọn tay luôn thắng phần hệ thống tự hiểu
+    const q: TutorSearchInput = {
+      ...input,
+      subjectId: input.subjectId || parsed?.subjectId,
+      gradeLevelId: input.gradeLevelId || parsed?.gradeLevelId,
+      mode: input.mode ?? parsed?.mode,
+      provinceCode: input.provinceCode ?? parsed?.provinceCode,
+      maxRate: input.maxRate ?? parsed?.maxRate,
+      tutorType: input.tutorType ?? parsed?.tutorType,
+    };
+    const terms = parsed?.terms ?? [];
+    const phrase = parsed?.phrase ?? '';
+    // Không nhận ra môn/lớp (VD tìm theo tên): mọi từ phải khớp; nếu không ra ai thì nới thành khớp một từ bất kỳ
+    let res = await this.runSearch(q, interpreted ? [] : terms, 'all', phrase);
+    // Không ra ai (thường do gõ sai tên "Nguyen Thi Lna"): so khớp gần đúng bằng trigram, rồi mới nới thành khớp một từ bất kỳ
+    if (!interpreted && res.total === 0 && phrase.length >= 3) res = await this.runSearch(q, [], 'fuzzy', phrase);
+    if (!interpreted && res.total === 0 && terms.length > 1) res = await this.runSearch(q, terms, 'any', phrase);
+    return { ...res, interpreted };
+  }
+
+  private async runSearch(q: TutorSearchInput, terms: string[], match: 'all' | 'any' | 'fuzzy', phrase: string) {
     const where: Prisma.Sql[] = [Prisma.sql`t."status" = 'APPROVED'`, Prisma.sql`u."status" = 'ACTIVE'`, Prisma.sql`t."isAcceptingStudents"`];
     if (q.subjectId || q.gradeLevelId) {
       where.push(Prisma.sql`EXISTS (SELECT 1 FROM tutor_subjects s WHERE s."tutorId" = t."userId"
@@ -46,13 +74,20 @@ export class TutorPublicService {
     if (q.minRate) where.push(Prisma.sql`t."hourlyRate" >= ${q.minRate}`);
     if (q.maxRate) where.push(Prisma.sql`t."hourlyRate" <= ${q.maxRate}`);
     if (q.tutorType) where.push(Prisma.sql`t."tutorType" = ${q.tutorType}::"TutorType"`);
-    const terms = q.q ? normalizeVi(q.q).split(' ').filter((x) => x.length > 0).slice(0, 8) : [];
-    for (const term of terms) where.push(Prisma.sql`t."searchText" LIKE ${'%' + term + '%'}`);
+    // Khớp theo đầu từ: "toan" khớp "toan", "lop 9" không khớp nhầm "19". Từ đã bỏ dấu, chỉ [a-z0-9] nên an toàn cho regex;
+    // chỉ mục GIN trigram trên searchText vẫn dùng được cho regex.
+    if (terms.length && match === 'all') for (const term of terms) where.push(Prisma.sql`t."searchText" ~ ${'(^| )' + term}`);
+    if (terms.length && match === 'any') where.push(Prisma.sql`t."searchText" ~ ${'(^| )(' + terms.join('|') + ')'}`);
+    if (match === 'fuzzy') where.push(Prisma.sql`word_similarity(${phrase}, t."searchText") >= 0.45`);
 
     const quality = Prisma.sql`((${BAYES_PRIOR.mean} * ${BAYES_PRIOR.weight} + t."ratingAvg" * t."ratingCount") / (${BAYES_PRIOR.weight} + t."ratingCount")
       + 0.15 * cardinality(t."verifiedBadges") + 0.1 * ln(1 + t."completedSessions"))`;
     const orderBy = {
-      relevance: Prisma.sql`${quality} DESC, t."approvedAt" DESC`,
+      // Có từ khóa: cộng độ gần của cụm từ (khớp liền mạch "on thi vao 10" xếp trên khớp rời rạc từng chữ)
+      // Ở bước dự phòng, độ giống chữ quan trọng nhất (người gõ đang tìm đúng một ai đó)
+      relevance: match === 'all'
+        ? Prisma.sql`${this.relevance(q, quality, phrase)} DESC, t."approvedAt" DESC`
+        : Prisma.sql`round(word_similarity(${phrase}, t."searchText")::numeric, 1) DESC, ${this.relevance(q, quality, phrase)} DESC`,
       rating: Prisma.sql`(${BAYES_PRIOR.mean} * ${BAYES_PRIOR.weight} + t."ratingAvg" * t."ratingCount") / (${BAYES_PRIOR.weight} + t."ratingCount") DESC`,
       price_asc: Prisma.sql`t."hourlyRate" ASC`,
       price_desc: Prisma.sql`t."hourlyRate" DESC`,
@@ -70,6 +105,26 @@ export class TutorPublicService {
     ]);
     const items = await this.cards(rows.map((r) => r.userId));
     return { items, total: Number(countRows[0].count), page: q.page, pageSize: PAGE_SIZE };
+  }
+
+  /**
+   * Điểm "phù hợp nhất" — cộng các tín hiệu, mỗi tín hiệu có trần để không cái nào lấn át:
+   *  - chất lượng: điểm sao Bayes + huy hiệu xác minh + kinh nghiệm thực tế (đã có)
+   *  - khớp nội dung: độ gần của cụm từ người dùng gõ với hồ sơ (VD "hình học không gian" trong phần giới thiệu)
+   *  - chuyên môn: gia sư tập trung vào đúng môn / dải lớp hẹp xếp trên người dạy tràn lan
+   *  - phản hồi: tỉ lệ trả lời lời mời (làm mượt Bayes để gia sư mới không bị phạt)
+   *  - tin cậy: trừ điểm hủy buổi sát giờ; trừ nhẹ khi đang kín lớp (khó nhận thêm)
+   */
+  private relevance(q: TutorSearchInput, quality: Prisma.Sql, phrase: string) {
+    const parts: Prisma.Sql[] = [quality];
+    if (phrase) parts.push(Prisma.sql`2 * word_similarity(${phrase}, t."searchText")`);
+    if (q.subjectId) {
+      parts.push(Prisma.sql`0.5 / GREATEST(1, (SELECT count(DISTINCT s."subjectId") FROM tutor_subjects s WHERE s."tutorId" = t."userId"))`);
+      if (q.gradeLevelId) parts.push(Prisma.sql`0.3 / GREATEST(1, (SELECT count(*) FROM tutor_subjects s WHERE s."tutorId" = t."userId" AND s."subjectId" = ${q.subjectId}))`);
+    }
+    parts.push(Prisma.sql`0.4 * (t."applicationsAnswered" + 2.0) / (t."applicationsTotal" + 3.0)`);
+    parts.push(Prisma.sql`- 0.1 * LEAST(t."lateCancelCount", 5) - 0.03 * LEAST(t."activeEngagements", 10)`);
+    return Prisma.sql`(${Prisma.join(parts, ' + ')})`;
   }
 
   /** Dữ liệu cho sitemap/trang SEO: hồ sơ đã duyệt và độ phủ môn × tỉnh (chỉ tạo trang khi thực sự có gia sư). */

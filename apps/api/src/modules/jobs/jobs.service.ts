@@ -6,6 +6,7 @@ import { AUTO_CONFIRM_HOURS } from '../engagements/scheduling';
 import { EngagementsService } from '../engagements/engagements.service';
 import { FilesService } from '../files/files.service';
 import { MatchingService } from '../matching/matching.service';
+import { MessagingService } from '../messaging/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PushService } from '../notifications/push.service';
 import { TuitionService } from '../classroom/tuition.service';
@@ -30,6 +31,7 @@ export class JobsService {
     private readonly files: FilesService,
     private readonly push: PushService,
     private readonly tuition: TuitionService,
+    private readonly messaging: MessagingService,
   ) {}
 
   private async once(name: string, fn: () => Promise<void>) {
@@ -210,7 +212,11 @@ export class JobsService {
   /** Thông báo đẩy tới điện thoại: gần thời gian thực (15 giây/lần). */
   @Cron('*/15 * * * * *')
   pushes() {
-    return this.once('push', async () => { await this.push.sendPending(); });
+    return this.once('push', async () => {
+      await this.push.sendPending();
+      // Tin nhắn chưa đọc: đẩy về máy, hoặc thông báo trong app + email nếu chưa bật thông báo đẩy
+      await this.messaging.notifyUnread();
+    });
   }
 
   @Cron(CronExpression.EVERY_HOUR)

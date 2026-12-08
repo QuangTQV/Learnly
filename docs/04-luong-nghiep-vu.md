@@ -98,31 +98,39 @@ Người dùng mở khiếu nại (từ lớp/buổi học) → admin nhận (SL
   → mọi hành động ghi audit_logs, thông báo cho các bên
 ```
 
-## Luồng 8 — Matching (rule-based, MVP)
+## Luồng 8 — Matching (rule-based, `rules-v2`)
 
-**Bước 1: Lọc cứng** (không đạt thì loại):
-- `status = approved`, `is_accepting_students`
+Mã: `apps/api/src/modules/matching/scoring.ts` (hàm thuần, có test) và `matching.service.ts`.
+
+**Bước 1: Lọc cứng** (không đạt thì loại; phần lớn lọc sẵn trong DB để giới hạn 2.000 ứng viên không cắt mất người phù hợp — ứng viên được sắp theo uy tín trước khi giới hạn):
+- `status = approved`, `is_accepting_students`, tài khoản đang hoạt động
 - Dạy đúng môn và cấp lớp (`tutor_subjects`)
-- Hình thức tương thích; nếu offline thì khoảng cách ≤ `travel_radius_km` của gia sư
-- Lịch rảnh giao với khung giờ mong muốn ≥ số buổi/tuần cần
-- Học phí tối thiểu ≤ ngân sách tối đa × 1.2
-- Không thuộc danh sách gia sư đã bị từ chối ở nhu cầu này
+- Hình thức tương thích: online cần gia sư dạy online; tại nhà cần gia sư dạy tại nhà **cùng tỉnh/thành** (đăng ký đúng phường thì được ưu tiên, xem tiêu chí khoảng cách — không loại gia sư cùng tỉnh vì 3.321 phường xã khiến nguồn cung lúc đầu rất thưa)
+- Lịch rảnh **thực** (lịch rảnh khai báo trừ khung cố định của các lớp đang dạy/tạm dừng) có ít nhất 1 buổi khớp khung giờ mong muốn
+- Học phí ≤ ngân sách tối đa × 1.2; đúng giới tính nếu phụ huynh yêu cầu
+- Không thuộc danh sách gia sư đã mời/ứng tuyển ở nhu cầu này hoặc đã học thử không thành với học sinh này
 
-**Bước 2: Chấm điểm** (0–1 cho từng tiêu chí, trọng số cấu hình được, có `algorithm_version`):
+**Bước 2: Chấm điểm** (0–1 cho từng tiêu chí, có `algorithm_version`, lưu breakdown từng đề xuất):
 
-| Tiêu chí | Trọng số ban đầu | Cách tính |
+| Tiêu chí | Trọng số | Cách tính |
 |---|---|---|
-| Lịch phù hợp | 0.25 | tỷ lệ khung giờ mong muốn được phủ |
-| Ngân sách | 0.20 | 1 nếu nằm trong khoảng, giảm tuyến tính khi vượt |
-| Kinh nghiệm đúng cấp/mục tiêu | 0.15 | số năm + có khớp goal_tags |
-| Uy tín | 0.15 | bayesian_rating, số buổi đã dạy |
-| Khoảng cách (offline) | 0.10 | giảm theo km |
-| Độ phản hồi và tin cậy | 0.10 | response_rate, tỷ lệ hủy muộn |
-| Mức độ xác minh | 0.05 | số badge |
+| Lịch phù hợp | 0.25 | số buổi/tuần khớp ÷ số buổi cần (trên lịch rảnh thực) |
+| Ngân sách | 0.175 | 1 nếu ≤ ngân sách tối đa, giảm tuyến tính tới 0 khi vượt 20% |
+| Kinh nghiệm đúng mục tiêu | 0.15 | ½ tỉ lệ goal_tags khớp + ½ số năm (bão hòa ở 5 năm) |
+| Uy tín | 0.15 | 0.7 × điểm Bayes (prior 4.2★, trọng số 5) + 0.3 × log số buổi đã dạy |
+| Khoảng cách | 0.125 | online: 1 · đúng phường: 1 · chấp nhận cả hai & gia sư chỉ online: 0.6 · cùng tỉnh chưa đăng ký phường: 0.35 |
+| Độ phản hồi và tin cậy | 0.10 | tỉ lệ trả lời (mặc định 0.7 khi < 3 lời mời) × phạt hủy muộn |
+| Mức độ xác minh | 0.05 | số badge (bão hòa ở 2) |
 
-**Đa dạng hóa:** dành 1–2 vị trí trong top cho gia sư mới đã được duyệt (chưa có đánh giá) nhưng điểm cao ở các tiêu chí khác, để tránh chỉ người cũ nhận được lớp. Đây là điều kiện để phía cung phát triển.
+**Chống dồn lời mời:** điểm nhân hệ số `1 − 0.2 × min(lời mời đang chờ trả lời ÷ 6, 1)` — gia sư đang ngập lời mời bị giảm hạng tối đa 20%, để phụ huynh không chờ người quá tải và gia sư khác có cơ hội.
 
-**Bước 3: Lý do đề xuất** được sinh từ các tiêu chí đạt điểm cao bằng template, ví dụ: "Rảnh tối T3 và T5 đúng lịch bạn chọn · 3 năm dạy ôn thi vào 10 · Cách 2,4 km · 4,8★ (23 đánh giá)". Ở giai đoạn 3, AI sẽ viết lời giải thích tự nhiên hơn và xếp hạng lại dựa trên dữ liệu thật.
+**Đa dạng hóa:** dành tối đa 2 vị trí trong top 8 cho gia sư mới (chưa có đánh giá, < 5 buổi) có điểm ≥ 0.55, để phía cung phát triển.
+
+**Bước 3: Lý do đề xuất** sinh từ tiêu chí bằng template ("Lịch rảnh khớp đủ 2 buổi/tuần bạn cần · Học phí trong ngân sách · Nhận dạy tại phường của bạn…"). Gia sư cùng tỉnh chưa đăng ký phường có lưu ý "nên hỏi trước về việc di chuyển".
+
+**Đo và hiệu chỉnh:** trang admin *Thuật toán* (`GET /admin/matching/metrics`) cho tỉ lệ được mời → học thử → học tiếp theo phiên bản và theo hạng, cùng "chênh lệch" của từng tiêu chí giữa nhóm học tiếp và nhóm dừng. Chỉ chỉnh trọng số khi đã có ≥ 30 buổi học thử có kết quả; mỗi lần chỉnh tăng `ALGORITHM_VERSION` để so sánh trước/sau.
+
+**Tìm kiếm gia sư:** từ khóa không dấu khớp theo đầu từ (regex trên `searchText`, có chỉ mục GIN trigram); sắp "phù hợp nhất" theo chất lượng (Bayes + xác minh + số buổi) cộng độ gần của cụm từ khóa.
 
 ## Luồng 9 — Admin vận hành hàng ngày
 

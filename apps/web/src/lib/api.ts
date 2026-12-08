@@ -26,7 +26,7 @@ export const put = <T = unknown>(path: string, json: unknown) => api<T>(path, { 
 export const patch = <T = unknown>(path: string, json: unknown) => api<T>(path, { method: 'PATCH', json });
 export const del = <T = unknown>(path: string) => api<T>(path, { method: 'DELETE' });
 
-export async function uploadFile(file: File, purpose: 'AVATAR' | 'CREDENTIAL' | 'HOMEWORK') {
+export async function uploadFile(file: File, purpose: 'AVATAR' | 'CREDENTIAL' | 'HOMEWORK' | 'CHAT') {
   const form = new FormData();
   form.append('file', file);
   return api<{ id: string; mimeType: string }>(`/files?purpose=${purpose}`, { method: 'POST', body: form });

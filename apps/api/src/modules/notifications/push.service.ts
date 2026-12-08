@@ -9,6 +9,14 @@ import { PrismaService } from '../../common/prisma.service';
  * Thông báo đẩy (Web Push) tới điện thoại/máy tính đã cài Learnly (PWA) hoặc cho phép thông báo trên trình duyệt.
  * Miễn phí, không cần app native. Bật khi cấu hình khóa VAPID (`npx web-push generate-vapid-keys`).
  */
+export interface PushPayload {
+  title: string;
+  body: string;
+  url: string;
+  /** Cùng tag thì thông báo mới thay thế thông báo cũ trên máy (không chồng chất) */
+  tag: string;
+}
+
 @Injectable()
 export class PushService {
   private readonly logger = new Logger('Push');
@@ -42,6 +50,28 @@ export class PushService {
     return this.prisma.pushSubscription.count({ where: { userId } });
   }
 
+  /** Gửi tới mọi thiết bị của một người. Trả về false nếu người đó chưa bật thông báo trên thiết bị nào. */
+  async pushToUser(userId: string, payload: PushPayload): Promise<boolean> {
+    if (!this.enabled) return false;
+    const subs = await this.prisma.pushSubscription.findMany({ where: { userId } });
+    if (!subs.length) return false;
+    await this.deliver(subs, payload);
+    return true;
+  }
+
+  private async deliver(subs: { id: string; endpoint: string; p256dh: string; auth: string }[], payload: PushPayload) {
+    const body = JSON.stringify(payload);
+    await Promise.all(subs.map(async (s) => {
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, { TTL: 24 * 3600, urgency: 'normal' });
+      } catch (e) {
+        const status = (e as { statusCode?: number }).statusCode;
+        if (status === 404 || status === 410) await this.prisma.pushSubscription.deleteMany({ where: { id: s.id } });
+        else this.logger.warn(`Gửi push thất bại (${status ?? 'mạng'}): ${(e as Error).message}`);
+      }
+    }));
+  }
+
   /** Gửi thông báo mới tới mọi thiết bị của người nhận (worker gọi định kỳ). Thiết bị đã hủy đăng ký bị xóa. */
   async sendPending() {
     if (!this.enabled) return 0;
@@ -55,16 +85,7 @@ export class PushService {
       // Đánh dấu trước: thà lỡ một thông báo đẩy (vẫn có trong app) còn hơn gửi trùng
       const claimed = await this.prisma.notification.updateMany({ where: { id: n.id, pushedAt: null }, data: { pushedAt: new Date() } });
       if (!claimed.count) continue;
-      const payload = JSON.stringify({ title: n.title, body: n.body, url: n.link ?? '/thong-bao', tag: n.type });
-      await Promise.all(n.user.pushSubscriptions.map(async (s) => {
-        try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 24 * 3600, urgency: 'normal' });
-        } catch (e) {
-          const status = (e as { statusCode?: number }).statusCode;
-          if (status === 404 || status === 410) await this.prisma.pushSubscription.deleteMany({ where: { id: s.id } });
-          else this.logger.warn(`Gửi push thất bại (${status ?? 'mạng'}): ${(e as Error).message}`);
-        }
-      }));
+      await this.deliver(n.user.pushSubscriptions, { title: n.title, body: n.body, url: n.link ?? '/thong-bao', tag: n.type });
     }
     return pending.length;
   }

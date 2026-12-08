@@ -21,8 +21,13 @@ pnpm dev:web                   # http://localhost:3000
 ```
 
 - **Dữ liệu demo để tự thử:** khi API dev đang chạy, `pnpm --filter @learnly/api db:seed:demo` tạo gia sư đã duyệt (`0911000111`), phụ huynh vừa đặt học thử (`0922000222`), phụ huynh có lớp đang học, hóa đơn VietQR và bài tập chờ chấm (`0933000333`), cùng một link mời chưa ai nhận. Mật khẩu chung `Demo@1234`. Chạy lại an toàn; chỉ dành cho dev.
+- **Dữ liệu lớn để đo thuật toán:**
+  - `pnpm --filter @learnly/api db:seed:bulk` tạo 600 gia sư ở 5 tỉnh/thành và 400 nhu cầu trong 90 ngày, dùng đúng thuật toán đề xuất thật.
+  - Script mô phỏng hành vi phụ huynh (mời, học thử, học tiếp) theo một mô hình độ hài lòng ẩn, rồi in độ chính xác xếp hạng so với xếp theo số sao và xếp ngẫu nhiên.
+  - Đổi quy mô bằng `TUTORS=… REQUESTS=…`; xóa bằng `… db:seed:bulk -- --clean` (chỉ xóa tài khoản số `0399…`).
 - Ở môi trường dev, OTP không được gửi qua SMS mà in ra log của API (dòng `[DEV SMS]`).
 - Email do worker gửi vào Mailpit, xem tại http://localhost:8025.
+- Giới hạn đăng nhập/đăng ký theo IP: mặc định 10 lần/phút, đổi bằng `AUTH_RATE_LIMIT_PER_MIN` (bộ test giao diện tự nâng lên).
 - Nếu cổng 3000 đã có ứng dụng khác chiếm: chạy `pnpm --filter @learnly/web dev -p 3100` và đặt `APP_URL=http://localhost:3100` trong `apps/api/.env`.
 
 ## Kiểm thử
@@ -48,8 +53,11 @@ Lần đầu chạy test giao diện cần cài trình duyệt: `pnpm --filter @
 1. Gia sư đăng ký và xác minh OTP.
 2. Admin xác minh giấy tờ và duyệt hồ sơ.
 3. Hồ sơ xuất hiện ở trang tìm kiếm, trang SEO và sitemap.
-4. Phụ huynh tạo hồ sơ con, đăng nhu cầu, mời gia sư; gia sư nhận lời; phụ huynh đặt lịch học thử; hai bên thấy số điện thoại của nhau.
-5. Kiểm tra hiển thị trên điện thoại.
+4. Phụ huynh đăng nhu cầu bằng form rút gọn (gõ tên con ngay trong form), mời gia sư; gia sư nhận lời; phụ huynh đặt lịch học thử; hai bên thấy số điện thoại của nhau.
+5. Chat trong lớp có gửi ảnh; chat hỗ trợ giữa phụ huynh và admin.
+6. Kiểm tra hiển thị trên điện thoại.
+
+Bộ test giao diện luôn dùng AI giả lập (`AI_PROVIDER=anthropic` trỏ tới server giả), kể cả khi `.env` của bạn đang cấu hình Azure, nên không tốn phí AI thật.
 
 CI (`.github/workflows/ci.yml`) chạy toàn bộ các bước trên và build Docker image cho mỗi push hoặc PR.
 
@@ -84,6 +92,32 @@ Khi `NODE_ENV=production`, API và worker **từ chối khởi động** nếu c
 5. **Pháp lý:** luật sư rà soát `/dieu-khoan` và `/chinh-sach-bao-mat` (hiện là bản nháp theo NĐ 13/2023).
 6. **Google:** khai báo `https://<domain>/sitemap.xml` với Google Search Console.
 
+## Tìm gia sư và đề xuất
+
+**Form đăng nhu cầu rút gọn** (`/phu-huynh/dang-yeu-cau`), khoảng 1 phút, 5 câu: ai học + môn/lớp, học ở đâu, học buổi nào (bấm ngày T2–CN và buổi Sáng/Chiều/Tối), học phí (chọn một khoảng). Mô tả, mục tiêu, số buổi, giới tính gia sư, địa chỉ chi tiết nằm trong mục "Thêm chi tiết" (không bắt buộc). Chưa có hồ sơ học sinh thì gõ tên ngay trong form.
+
+**Ô tìm kiếm hiểu câu tự nhiên** (`parseTutorQuery` trong `packages/shared/src/text.ts`). VD "cô giáo dạy toán lớp 9 ở Hà Nội dưới 200k" → Toán · Lớp 9 · Hà Nội · ≤ 200.000đ · Giáo viên.
+- Nhận ra môn (cả "IELTS", "lập trình"…), lớp ("thi vào 10" → lớp 9), hình thức, 34 tỉnh/thành và tên gọi tắt ("HN", "Sài Gòn"), học phí, giáo viên/sinh viên.
+- Chịu gõ sai một ký tự ("tona", "tieng ang"), nhưng không đoán bừa với tên người ("Nguyễn Văn Hòa" không thành môn Văn/Hóa).
+- Phần chữ còn lại ("hình học không gian") chỉ dùng để xếp hạng, không loại kết quả. Không nhận ra gì (tìm theo tên) thì khớp mọi từ, rồi khớp gần đúng bằng trigram, rồi khớp một từ bất kỳ.
+- Giao diện hiện "hiểu là: …" và điền sẵn các ô lọc; bộ lọc người dùng chọn tay luôn thắng.
+
+**Xếp hạng "phù hợp nhất"** cộng các tín hiệu có trần: chất lượng (điểm sao Bayes, huy hiệu xác minh, số buổi đã dạy), độ gần nội dung với câu tìm, mức chuyên môn (đúng môn, dải lớp hẹp), tỉ lệ trả lời lời mời, trừ điểm hủy sát giờ và đang kín lớp.
+
+**Đề xuất cho nhu cầu (matching `rules-v2`):** lịch rảnh thực (trừ lớp đang dạy), ngân sách, kinh nghiệm, uy tín, khoảng cách (cùng phường → cùng tỉnh), độ tin cậy, xác minh; giảm nhẹ gia sư đang có nhiều lời mời chờ. Admin xem phễu mời → học thử → học tiếp theo phiên bản thuật toán và theo thứ hạng ở `/admin/thuat-toan`. Chi tiết: [04 — Luồng nghiệp vụ](docs/04-luong-nghiep-vu.md), Luồng 8.
+
+## Chat
+
+- Chat trong lớp và sau khi ứng tuyển: gửi ảnh/tệp (tối đa 6 tệp mỗi tin, dán ảnh trực tiếp), trạng thái "Đã gửi / Đã xem", báo cáo tin nhắn.
+- Thông báo tin chưa đọc: đẩy (push) sau 20 giây, tối đa 1 lần/phút mỗi cuộc trò chuyện; người chưa bật push nhận thông báo trong app và email sau 30 phút.
+- **Chat với Learnly:** người dùng mở từ menu Tài khoản; admin trả lời ở `/admin/ho-tro` (cuộc chờ trả lời xếp lên đầu, admin được báo khi có tin mới), người dùng thấy tên "Hỗ trợ Learnly".
+
+## Trên điện thoại
+
+- Thanh điều hướng dưới đáy cho người đã đăng nhập; nút "Đặt học thử" ghim ở đáy trang hồ sơ gia sư.
+- Ô nhập luôn ≥ 16px trên màn hình nhỏ để iPhone không tự phóng to; nút biểu tượng nhỏ có vùng bấm mở rộng (lớp `.tap`).
+- Trang lớp chỉ hiện 3 buổi sắp tới và 3 buổi gần nhất, phần còn lại bấm "Xem thêm".
+
 ## Công cụ quản lý lớp cho gia sư
 
 Nhóm tính năng này giúp gia sư có lý do dùng Learnly ngay cả khi sàn chưa có khách, và giúp hai bên tiếp tục dùng app sau khi đã ghép lớp xong.
@@ -113,9 +147,9 @@ Nhà cung cấp hiện có:
 | Gia sư | **Viết nhận xét buổi học** gửi phụ huynh, từ vài ghi chú nhanh | Hộp thoại "Ghi nhận buổi học" |
 | Gia sư | **Viết tiêu đề và phần giới thiệu hồ sơ**. Không bịa thành tích, gợi ý thông tin nên bổ sung | `/gia-su-panel/ho-so` |
 | Phụ huynh và gia sư | **Báo cáo tiến bộ**: tổng hợp từ nhận xét các buổi học. Chỉ tạo lại khi có buổi học mới, để không tốn phí thừa | Trang lớp học |
-| Phụ huynh | **Mô tả nhu cầu bằng lời, AI điền sẵn biểu mẫu tìm gia sư** (môn, lớp, lịch, ngân sách) | `/phu-huynh/dang-yeu-cau` |
+| Phụ huynh | **Mô tả nhu cầu bằng lời, AI điền sẵn biểu mẫu tìm gia sư** (môn, lớp, lịch, ngân sách). Mặc định thu gọn thành một dòng, bấm để mở | `/phu-huynh/dang-yeu-cau` |
 
-**Bật AI:** đặt `ANTHROPIC_API_KEY` cho API. Chưa có key thì các tính năng AI tự ẩn hoặc báo chưa bật. Trần ngân sách và số lượt mỗi ngày cấu hình bằng `AI_MONTHLY_BUDGET_USD`, `AI_DAILY_LIMIT_TUTOR`, `AI_DAILY_LIMIT_OTHER`. Admin xem số lượt và chi phí ở trang tổng quan.
+**Bật AI:** đặt `ANTHROPIC_API_KEY` cho API, hoặc `AI_PROVIDER=azure-openai` cùng các biến `AZURE_OPENAI_*` ở trên. Chưa có key thì các tính năng AI tự ẩn hoặc báo chưa bật. Trần ngân sách và số lượt mỗi ngày cấu hình bằng `AI_MONTHLY_BUDGET_USD`, `AI_DAILY_LIMIT_TUTOR`, `AI_DAILY_LIMIT_OTHER`. Admin xem số lượt và chi phí ở trang tổng quan.
 
 **Dữ liệu và an toàn:**
 - Chỉ gửi tên gọi của học sinh, không gửi họ tên đầy đủ, số điện thoại hay địa chỉ.

@@ -11,6 +11,8 @@ self.addEventListener('push', (event) => {
     icon: '/icons/192',
     badge: '/icons/96',
     tag: data.tag,
+    // Tin nhắn mới thay thế thông báo cũ của cùng cuộc trò chuyện nhưng vẫn rung/kêu lại
+    renotify: !!data.tag && String(data.tag).startsWith('msg-'),
     data: { url: data.url || '/thong-bao' },
     lang: 'vi',
   }));

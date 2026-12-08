@@ -59,6 +59,45 @@ describe('scoreTutor', () => {
     const many = scoreTutor(req, tutor());
     expect(many.breakdown.reputation).toBeGreaterThan(one.breakdown.reputation);
   });
+
+  it('học tại nhà: gia sư cùng tỉnh chưa đăng ký phường vẫn được đề xuất nhưng xếp sau người nhận đúng phường', () => {
+    const atWard = scoreTutor(req, tutor());
+    const nearby = scoreTutor(req, tutor({ servesWard: false, servesProvince: true }));
+    expect(nearby.eligible).toBe(true);
+    expect(nearby.breakdown.proximity).toBeCloseTo(0.35);
+    expect(atWard.score).toBeGreaterThan(nearby.score);
+    expect(nearby.reasons.join(' ')).toContain('cùng tỉnh/thành');
+    // Khác tỉnh và không dạy online → loại
+    expect(scoreTutor(req, tutor({ servesWard: false, servesProvince: false })).rejectReason).toBe('mode');
+    // Không dạy tại nhà thì cùng tỉnh cũng không tính
+    expect(scoreTutor(req, tutor({ servesWard: false, servesProvince: true, teachesOffline: false })).rejectReason).toBe('mode');
+  });
+
+  it('nhận cả hai hình thức: gia sư dạy online được điểm khoảng cách cao hơn người chỉ cùng tỉnh', () => {
+    const either = { ...req, mode: 'EITHER' as const };
+    const onlineOnly = scoreTutor(either, tutor({ servesWard: false, teachesOffline: false }));
+    const nearbyOffline = scoreTutor(either, tutor({ servesWard: false, servesProvince: true, teachesOnline: false }));
+    expect(onlineOnly.breakdown.proximity).toBeCloseTo(0.6);
+    expect(nearbyOffline.breakdown.proximity).toBeCloseTo(0.35);
+  });
+
+  it('gia sư đang ngập lời mời chưa trả lời bị giảm hạng có giới hạn', () => {
+    const free = scoreTutor(req, tutor());
+    const busy = scoreTutor(req, tutor({ pendingInvites: 3 }));
+    const flooded = scoreTutor(req, tutor({ pendingInvites: 50 }));
+    expect(busy.loadFactor).toBeCloseTo(0.9);
+    expect(flooded.loadFactor).toBeCloseTo(0.8); // tối đa giảm 20%
+    expect(free.score).toBeGreaterThan(busy.score);
+    expect(busy.score).toBeGreaterThan(flooded.score);
+  });
+
+  it('gia sư đã kín lịch (lịch rảnh đã trừ lớp đang dạy) không còn được coi là khớp lịch', () => {
+    // MatchingService truyền lịch rảnh đã trừ lớp cố định (subtractBusy); ở đây mô phỏng T3 đã kín
+    const t = tutor({ availability: [{ dayOfWeek: 2, startMinute: 18 * 60, endMinute: 18 * 60 + 30 }, evening(4)] });
+    const r = scoreTutor(req, t);
+    expect(r.breakdown.schedule).toBe(0.5);
+    expect(r.reasons).toContain('Lịch rảnh khớp 1/2 buổi/tuần bạn cần');
+  });
 });
 
 describe('rankWithDiversity', () => {

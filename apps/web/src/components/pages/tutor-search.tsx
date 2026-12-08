@@ -9,6 +9,10 @@ import { ProvinceSelect, TutorCard, WardSelect } from '../domain';
 import { useCatalog } from '../providers';
 import { Button, ButtonLink, Container, Empty, PageHeader, Spinner } from '../ui';
 
+type Interpreted = Partial<Record<'subjectId' | 'gradeLevelId' | 'mode' | 'tutorType', string | null> & Record<'provinceCode' | 'maxRate', number | null>>;
+const RATES = [100_000, 150_000, 200_000, 250_000, 300_000, 400_000, 500_000];
+const vnd = (v: number) => `${new Intl.NumberFormat('vi-VN').format(v)}đ`;
+
 export function TutorSearch() {
   const params = useSearchParams();
   const router = useRouter();
@@ -16,7 +20,7 @@ export function TutorSearch() {
   const catalog = useCatalog();
   const [showFilters, setShowFilters] = useState(false);
   const [q, setQ] = useState(params.get('q') ?? '');
-  const { data, loading, error } = useApi<{ items: TutorCardData[]; total: number; page: number; pageSize: number }>(`/tutors?${params.toString()}`);
+  const { data, loading, error } = useApi<{ items: TutorCardData[]; total: number; page: number; pageSize: number; interpreted: Interpreted | null }>(`/tutors?${params.toString()}`);
 
   const set = (key: string, value: string | number | null | undefined) => {
     const p = new URLSearchParams(params.toString());
@@ -25,9 +29,19 @@ export function TutorSearch() {
     if (key === 'provinceCode') p.delete('wardCode');
     router.push(`${pathname}?${p}`, { scroll: false });
   };
-  const get = (k: string) => params.get(k) ?? '';
+  // Ô lọc hiện cả điều hệ thống tự hiểu từ câu tìm kiếm (người dùng chọn tay thì giá trị tay thắng)
+  const interpreted = data?.interpreted ?? null;
+  const get = (k: string) => params.get(k) ?? (interpreted?.[k as keyof Interpreted] != null ? String(interpreted[k as keyof Interpreted]) : '');
   const page = Number(params.get('page') ?? 1);
   const mode = get('mode');
+  const understood = interpreted ? [
+    catalog?.subjects.find((x) => x.id === interpreted.subjectId)?.name,
+    catalog?.grades.find((x) => x.id === interpreted.gradeLevelId)?.name,
+    interpreted.mode === 'ONLINE' ? 'Online' : interpreted.mode === 'OFFLINE' ? 'Tại nhà' : null,
+    catalog?.provinces.find((x) => x.code === interpreted.provinceCode)?.name.replace(/^(Thành phố|Tỉnh) /, ''),
+    interpreted.maxRate ? `≤ ${vnd(interpreted.maxRate)}/giờ` : null,
+    interpreted.tutorType ? LABELS.tutorType[interpreted.tutorType as (typeof TUTOR_TYPES)[number]] : null,
+  ].filter(Boolean) as string[] : [];
 
   const filters = (
     <div className="space-y-4">
@@ -68,7 +82,7 @@ export function TutorSearch() {
         <label className="label">Học phí tối đa (đ/giờ)</label>
         <select className="input" value={get('maxRate')} onChange={(e) => set('maxRate', e.target.value)}>
           <option value="">Không giới hạn</option>
-          {[100_000, 150_000, 200_000, 250_000, 300_000, 400_000, 500_000].map((v) => <option key={v} value={v}>{new Intl.NumberFormat('vi-VN').format(v)}đ</option>)}
+          {[...new Set([...RATES, ...(get('maxRate') ? [Number(get('maxRate'))] : [])])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{vnd(v)}</option>)}
         </select>
       </div>
       <div>
@@ -86,7 +100,13 @@ export function TutorSearch() {
     <Container className="py-8">
       <PageHeader
         title="Tìm gia sư"
-        subtitle={data ? `${data.total} gia sư phù hợp` : 'Tất cả gia sư đều đã được Learnly xác minh'}
+        subtitle={data ? (
+          <span className="flex flex-wrap items-center gap-1.5">
+            {data.total} gia sư phù hợp
+            {understood.length > 0 && <span className="text-slate-400">· hiểu là</span>}
+            {understood.map((u) => <span key={u} className="chip bg-brand-50 text-brand-800">{u}</span>)}
+          </span>
+        ) : 'Tất cả gia sư đều đã được Learnly xác minh'}
         actions={<ButtonLink href="/phu-huynh/dang-yeu-cau" variant="secondary">Nhờ Learnly đề xuất</ButtonLink>}
       />
       <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
