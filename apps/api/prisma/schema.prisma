@@ -49,21 +49,26 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  roles              UserRole[]
-  sessions           AuthSession[]
-  tutorProfile       TutorProfile?
-  guardianOf         StudentGuardian[]
-  ownStudentProfile  StudentProfile?           @relation("StudentAccount")
-  requests           LearningRequest[]
-  conversationLinks  ConversationParticipant[]
-  messages           Message[]
-  notifications      Notification[]
-  reviewsWritten     Review[]
-  orders             Order[]
-  disputesOpened     Dispute[]                 @relation("DisputeOpener")
-  reports            Report[]
-  engagementsAsPayer Engagement[]              @relation("EngagementPayer")
-  aiGenerations      AiGeneration[]
+  roles                UserRole[]
+  sessions             AuthSession[]
+  tutorProfile         TutorProfile?
+  guardianOf           StudentGuardian[]
+  ownStudentProfile    StudentProfile?           @relation("StudentAccount")
+  requests             LearningRequest[]
+  conversationLinks    ConversationParticipant[]
+  messages             Message[]
+  notifications        Notification[]
+  reviewsWritten       Review[]
+  orders               Order[]
+  disputesOpened       Dispute[]                 @relation("DisputeOpener")
+  reports              Report[]
+  engagementsAsPayer   Engagement[]              @relation("EngagementPayer")
+  aiGenerations        AiGeneration[]
+  /// Mã bí mật cho link lịch (iCal) — đổi được, không đoán được
+  calendarToken        String?                   @unique
+  pushSubscriptions    PushSubscription[]
+  tuitionInvoicesToPay TuitionInvoice[]          @relation("InvoicePayer")
+  homeworkSubmissions  HomeworkSubmission[]
 
   @@map("users")
 }
@@ -222,6 +227,10 @@ enum TutorStatus {
 }
 
 model TutorProfile {
+  /// Tài khoản nhận học phí (VietQR). Learnly không giữ tiền: phụ huynh chuyển thẳng cho gia sư.
+  bankBin              String?
+  bankAccountNo        String?
+  bankAccountName      String?
   userId               String      @id @db.Uuid
   slug                 String      @unique
   headline             String      @default("")
@@ -263,6 +272,7 @@ model TutorProfile {
   applications RequestApplication[]
   engagements  Engagement[]
   reviews      Review[]
+  invites      ClassInvite[]
 
   @@index([status, provinceCode])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -357,6 +367,7 @@ enum FileVisibility {
 enum FilePurpose {
   AVATAR
   CREDENTIAL
+  HOMEWORK
 }
 
 model FileObject {
@@ -506,10 +517,17 @@ enum EngagementStatus {
   CANCELLED
 }
 
+enum EngagementOrigin {
+  MARKETPLACE
+  TUTOR_OWN
+}
+
 model Engagement {
   id                String           @id @default(uuid()) @db.Uuid
-  requestId         String           @db.Uuid
-  applicationId     String           @unique @db.Uuid
+  /// MARKETPLACE: ghép qua yêu cầu trên Learnly. TUTOR_OWN: gia sư mời học sinh sẵn có (không có yêu cầu, không phí kết nối)
+  origin            EngagementOrigin @default(MARKETPLACE)
+  requestId         String?          @db.Uuid
+  applicationId     String?          @unique @db.Uuid
   tutorId           String           @db.Uuid
   studentId         String           @db.Uuid
   payerUserId       String           @db.Uuid
@@ -528,8 +546,10 @@ model Engagement {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  request       LearningRequest      @relation(fields: [requestId], references: [id])
-  application   RequestApplication   @relation(fields: [applicationId], references: [id])
+  request       LearningRequest?     @relation(fields: [requestId], references: [id])
+  application   RequestApplication?  @relation(fields: [applicationId], references: [id])
+  /// Ghi chú địa điểm/cách học cho lớp tự mời (lớp ghép qua yêu cầu dùng địa chỉ trong yêu cầu)
+  locationNote  String?
   tutor         TutorProfile         @relation(fields: [tutorId], references: [userId])
   student       StudentProfile       @relation(fields: [studentId], references: [id])
   payer         User                 @relation("EngagementPayer", fields: [payerUserId], references: [id])
@@ -540,6 +560,9 @@ model Engagement {
   disputes      Dispute[]
   conversation  Conversation?
   aiGenerations AiGeneration[]
+  invite        ClassInvite?
+  invoices      TuitionInvoice[]
+  homework      HomeworkSubmission[]
 
   @@index([tutorId, status])
   @@index([payerUserId, status])
@@ -804,6 +827,7 @@ model Notification {
   link      String?
   readAt    DateTime?
   emailedAt DateTime?
+  pushedAt  DateTime?
   createdAt DateTime  @default(now())
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -871,4 +895,127 @@ model AiGeneration {
   @@index([feature, createdAt])
   @@index([engagementId, feature, createdAt])
   @@map("ai_generations")
+}
+
+// ============ Lớp tự mời, học phí, bài tập, thông báo đẩy ============
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+/// Gia sư mời phụ huynh của học sinh đang dạy vào Learnly qua link. Lớp chỉ được tạo khi phụ huynh đồng ý.
+model ClassInvite {
+  id             String       @id @default(uuid()) @db.Uuid
+  code           String       @unique
+  tutorId        String       @db.Uuid
+  studentName    String
+  subjectId      String
+  gradeLevelId   String
+  mode           LearningMode
+  hourlyRate     Int
+  sessionMinutes Int
+  /// [{ dayOfWeek, startMinute }]
+  schedule       Json
+  startDate      DateTime     @db.Date
+  locationNote   String?
+  message        String?
+  status         InviteStatus @default(PENDING)
+  expiresAt      DateTime
+  engagementId   String?      @unique @db.Uuid
+  acceptedById   String?      @db.Uuid
+  acceptedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  tutor          TutorProfile @relation(fields: [tutorId], references: [userId])
+  engagement     Engagement?  @relation(fields: [engagementId], references: [id])
+
+  @@index([tutorId, createdAt])
+  @@map("class_invites")
+}
+
+enum InvoiceStatus {
+  SENT
+  PARENT_MARKED_PAID
+  PAID
+  VOID
+}
+
+/// Hóa đơn học phí theo tháng. Learnly chỉ tính và nhắc; tiền chuyển thẳng từ phụ huynh sang gia sư.
+model TuitionInvoice {
+  id                 String        @id @default(uuid()) @db.Uuid
+  /// Số hiển thị và dùng trong nội dung chuyển khoản
+  number             Int           @unique @default(autoincrement())
+  engagementId       String        @db.Uuid
+  tutorId            String        @db.Uuid
+  payerUserId        String        @db.Uuid
+  /// YYYY-MM theo giờ Việt Nam
+  period             String
+  /// Ảnh chụp các buổi tính tiền: [{ sessionId, startsAt, minutes, status, amount }]
+  items              Json
+  sessionsAmount     Int
+  adjustment         Int           @default(0)
+  adjustmentNote     String?
+  total              Int
+  note               String?
+  status             InvoiceStatus @default(SENT)
+  /// Thông tin nhận tiền tại thời điểm gửi (gia sư đổi tài khoản sau không ảnh hưởng hóa đơn cũ)
+  bankBin            String
+  bankAccountNo      String
+  bankAccountName    String
+  dueAt              DateTime
+  parentMarkedPaidAt DateTime?
+  paidAt             DateTime?
+  voidedAt           DateTime?
+  remindedAt         DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  engagement         Engagement    @relation(fields: [engagementId], references: [id])
+  payer              User          @relation("InvoicePayer", fields: [payerUserId], references: [id])
+
+  @@index([engagementId, period])
+  @@index([tutorId, status])
+  @@index([status, dueAt])
+  @@map("tuition_invoices")
+}
+
+enum HomeworkStatus {
+  SUBMITTED
+  REVIEWED
+}
+
+/// Bài làm học sinh nộp (ảnh/PDF), gắn với buổi học hoặc phiếu bài tập đã giao.
+model HomeworkSubmission {
+  id            String         @id @default(uuid()) @db.Uuid
+  engagementId  String         @db.Uuid
+  sessionId     String?        @db.Uuid
+  generationId  String?        @db.Uuid
+  submittedById String         @db.Uuid
+  note          String?
+  fileIds       String[]
+  status        HomeworkStatus @default(SUBMITTED)
+  feedback      String?
+  score         Int?
+  reviewedAt    DateTime?
+  createdAt     DateTime       @default(now())
+  engagement    Engagement     @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  submittedBy   User           @relation(fields: [submittedById], references: [id])
+
+  @@index([engagementId, createdAt])
+  @@map("homework_submissions")
+}
+
+/// Đăng ký Web Push của một trình duyệt/thiết bị.
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }

@@ -2,6 +2,17 @@
 
 > **Trạng thái (12/2026):** đã code xong Giai đoạn 0 và toàn bộ Giai đoạn 1 (S1 đến S5). Kiểm thử tự động có 3 tầng, tất cả đều xanh: unit test, E2E API và E2E giao diện bằng Playwright. Đã có CI trên GitHub Actions, Docker image, file triển khai một máy chủ (`docker-compose.prod.yml` + Caddy HTTPS) và trang SEO môn × tỉnh kèm sitemap. Cố ý chưa làm, sẽ làm khi số liệu thí điểm cho thấy cần: đăng nhập Google (phụ huynh VN dùng SĐT là chính), Sentry (cần DSN; hiện có log của Nest và healthcheck), OpenAPI (web và API đã dùng chung zod schema).
 >
+> **Công cụ quản lý lớp (12/2026):** đã làm để giải bài toán cung–cầu ban đầu và giữ chân người dùng sau khi ghép lớp:
+> - gia sư mời học sinh sẵn có;
+> - học phí tháng với VietQR (không giữ tiền hộ);
+> - lịch tổng và iCal;
+> - nộp/chấm bài tập;
+> - PWA và Web Push.
+>
+> Còn lại:
+> - Zalo ZNS (cần Zalo OA được duyệt và có phí theo tin);
+> - chương trình giới thiệu (nên làm sau thí điểm, khi đã đo được tỷ lệ giữ chân).
+>
 > **AI (12/2026):** đã làm sớm hơn kế hoạch phần 3.1, phần 3.2 và một phần 3.3:
 > - 3.1: trợ lý gia sư (giáo án, phiếu bài tập, nhận xét buổi học, viết hồ sơ).
 > - 3.2: báo cáo tiến bộ cho phụ huynh.

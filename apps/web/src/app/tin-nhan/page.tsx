@@ -1,4 +1,5 @@
 'use client';
+import { PREPAYMENT_WARNING } from '@learnly/shared';
 import { ArrowLeft, Flag, MessageCircle, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -74,6 +75,9 @@ function Thread({ conv, onBack }: { conv: Conv; onBack: () => void }) {
               <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${mine ? 'bg-brand-700 text-white' : 'bg-white shadow-sm'}`}>
                 <p className="whitespace-pre-line break-words">{m.body}</p>
                 <p className={`mt-0.5 text-[11px] ${mine ? 'text-brand-100' : 'text-slate-400'}`}>{formatDateTime(m.createdAt)}</p>
+                {m.flags.includes('prepayment_request') && (
+                  <p role="alert" className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">⚠️ {PREPAYMENT_WARNING}</p>
+                )}
               </div>
               {!mine && <button onClick={() => report(m)} className="ml-1 self-center p-1 text-slate-300 opacity-0 group-hover:opacity-100 hover:text-rose-500" aria-label="Báo cáo"><Flag className="h-3.5 w-3.5" /></button>}
             </div>
@@ -113,7 +117,7 @@ function Inbox() {
   }
   return (
     <Container className="py-6">
-      <div className="card grid h-[calc(100vh-8rem)] overflow-hidden md:grid-cols-[320px_1fr]">
+      <div className="card grid h-[calc(100dvh-8rem-var(--bnav,0px))] overflow-hidden md:grid-cols-[320px_1fr]">
         <div className={`overflow-y-auto border-r border-slate-200 ${selected ? 'hidden md:block' : ''}`}>
           {data.map((c) => (
             <button key={c.id} onClick={() => router.replace(`/tin-nhan?c=${c.id}`)}

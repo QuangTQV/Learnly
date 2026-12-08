@@ -38,6 +38,17 @@ function Dashboard() {
         {due.length > 0 && <Alert kind="warning">Bạn có {due.length} khoản phí kết nối chờ thanh toán ({formatVnd(due.reduce((s, o) => s + o.amount, 0))}). <Link className="link" href="/gia-su-panel/thanh-toan">Thanh toán</Link></Alert>}
       </div>
 
+      <div className="card mt-6 flex flex-col gap-4 border-brand-200 bg-gradient-to-r from-brand-50 to-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="font-semibold text-brand-900">Quản lý cả học sinh bạn đang dạy — miễn phí</p>
+          <p className="mt-1 text-sm text-slate-600">Gửi link mời phụ huynh qua Zalo: lịch học, nhắc lịch, nhận xét buổi học và học phí VietQR cuối tháng ở một nơi. Không thu phí kết nối.</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <ButtonLink href="/gia-su-panel/moi-hoc-sinh">Mời học sinh</ButtonLink>
+          <ButtonLink href="/gia-su-panel/hoc-phi" variant="outline">Học phí</ButtonLink>
+          <ButtonLink href="/lich" variant="outline">Lịch dạy</ButtonLink>
+        </div>
+      </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
         {p.status === 'APPROVED' ? (
           <div className="grid gap-4 sm:grid-cols-3">

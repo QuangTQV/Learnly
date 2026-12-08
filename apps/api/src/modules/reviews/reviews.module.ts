@@ -23,6 +23,8 @@ export class ReviewsService {
     });
     const isParent = e && (e.payerUserId === userId || e.student.guardians.some((g) => g.guardianUserId === userId));
     if (!e || !isParent) throw notFound('Lớp học');
+    // Lớp gia sư tự mời không được đánh giá công khai: tránh tự mời người quen để nâng điểm
+    if (e.origin === 'TUTOR_OWN') throw badRequest('Đánh giá công khai chỉ dành cho lớp kết nối qua Learnly');
     // Chỉ người đã học thật mới được đánh giá
     if (!e.sessions.length) throw badRequest('Bạn có thể đánh giá sau khi có ít nhất một buổi học hoàn thành');
     const existing = await this.prisma.review.findUnique({ where: { engagementId_authorId: { engagementId, authorId: userId } } });

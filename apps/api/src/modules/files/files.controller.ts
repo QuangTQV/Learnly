@@ -15,7 +15,7 @@ export class FilesController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE_BYTES } }))
   upload(@CurrentUser() user: AuthUser, @UploadedFile() file: Express.Multer.File | undefined, @Query('purpose') purpose: string) {
     if (!file) throw badRequest('Chưa chọn file');
-    if (purpose !== 'AVATAR' && purpose !== 'CREDENTIAL') throw badRequest('Loại file không hợp lệ');
+    if (purpose !== 'AVATAR' && purpose !== 'CREDENTIAL' && purpose !== 'HOMEWORK') throw badRequest('Loại file không hợp lệ');
     return this.files.upload(user.id, purpose, file.buffer);
   }
 

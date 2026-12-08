@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { RequireAuth } from '@/components/require-auth';
 import { useAuth } from '@/components/providers';
+import { PushSettings } from '@/components/push';
 import { Alert, Avatar, Button, ButtonLink, Container, Field, PageHeader } from '@/components/ui';
 import { patch, uploadFile } from '@/lib/api';
 import type { Me } from '@/lib/types';
@@ -58,6 +59,14 @@ function AccountForm() {
           {!m.roles.includes('TUTOR') && <Button variant="outline" onClick={() => save({ addRole: 'TUTOR' })}>Đăng ký làm gia sư</Button>}
           {!m.roles.includes('PARENT') && <Button variant="outline" onClick={() => save({ addRole: 'PARENT' })}>Tìm gia sư cho con</Button>}
           {!m.roles.includes('STUDENT') && <Button variant="outline" onClick={() => save({ addRole: 'STUDENT' })}>Tìm gia sư cho bản thân</Button>}
+        </div>
+      </div>
+      <div className="mt-6 space-y-4">
+        <PushSettings />
+        <div className="card p-5 text-sm">
+          <h2 className="font-semibold">Lịch học trên điện thoại</h2>
+          <p className="mt-1 text-slate-600">Đồng bộ lịch Learnly với Google Calendar hoặc lịch iPhone.</p>
+          <ButtonLink href="/lich" variant="outline" className="mt-3">Mở lịch</ButtonLink>
         </div>
       </div>
     </Container>

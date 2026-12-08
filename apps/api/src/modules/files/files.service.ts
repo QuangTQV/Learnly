@@ -53,11 +53,22 @@ export class FilesService {
     if (!f || f.ownerUserId !== userId || f.visibility !== 'PUBLIC' || f.deletedAt) throw badRequest('File không hợp lệ');
   }
 
-  async assertOwnedPrivate(fileIds: string[], userId: string) {
+  async assertOwnedPrivate(fileIds: string[], userId: string, purpose: 'CREDENTIAL' | 'HOMEWORK' = 'CREDENTIAL') {
     const files = await this.prisma.fileObject.findMany({
-      where: { id: { in: fileIds }, ownerUserId: userId, purpose: 'CREDENTIAL', deletedAt: null },
+      where: { id: { in: fileIds }, ownerUserId: userId, purpose, deletedAt: null },
     });
-    if (files.length !== new Set(fileIds).size) throw badRequest('File giấy tờ không hợp lệ');
+    if (files.length !== new Set(fileIds).size) throw badRequest(purpose === 'HOMEWORK' ? 'Ảnh bài làm không hợp lệ' : 'File giấy tờ không hợp lệ');
+  }
+
+  /** Ảnh bài làm: gia sư và phụ huynh/người giám hộ của lớp được xem. */
+  private async canReadHomework(fileId: string, userId: string) {
+    const sub = await this.prisma.homeworkSubmission.findFirst({
+      where: { fileIds: { has: fileId } },
+      include: { engagement: { include: { student: { include: { guardians: true } } } } },
+    });
+    if (!sub) return false;
+    const e = sub.engagement;
+    return e.tutorId === userId || e.payerUserId === userId || e.student.guardians.some((g) => g.guardianUserId === userId);
   }
 
   async read(fileId: string, user: AuthUser | undefined, ip?: string) {
@@ -66,9 +77,10 @@ export class FilesService {
     if (f.visibility === 'PRIVATE') {
       const isOwner = user?.id === f.ownerUserId;
       const isAdmin = !!user?.roles.includes('ADMIN');
-      if (!isOwner && !isAdmin) throw forbidden();
+      const isClassMember = !isOwner && !!user && f.purpose === 'HOMEWORK' && (await this.canReadHomework(f.id, user.id));
+      if (!isOwner && !isAdmin && !isClassMember) throw forbidden();
       // Mọi lượt admin xem giấy tờ cá nhân đều được ghi lại
-      if (isAdmin && !isOwner) {
+      if (isAdmin && !isOwner && !isClassMember) {
         await this.audit.log({ actorId: user!.id, action: 'file.view', entityType: 'file', entityId: f.id, ip });
       }
     }

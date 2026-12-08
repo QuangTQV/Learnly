@@ -16,6 +16,10 @@
 
 html { -webkit-text-size-adjust: 100%; }
 body { @apply bg-slate-50 text-slate-800 antialiased; }
+/* Chừa chỗ cho thanh điều hướng dưới đáy trên điện thoại (xem BottomNav). */
+@media (max-width: 767px) {
+  body[data-bnav] { --bnav: calc(3.5rem + env(safe-area-inset-bottom)); padding-bottom: var(--bnav); }
+}
 
 @layer components {
   .card { @apply rounded-2xl border border-slate-200 bg-white shadow-sm; }
@@ -34,3 +38,6 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
   .card { border: none !important; box-shadow: none !important; padding: 0 !important; }
   body { background: white !important; }
 }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

@@ -1,5 +1,5 @@
 'use client';
-import { Bell, GraduationCap, LogOut, Menu, MessageCircle, Shield, User, X } from 'lucide-react';
+import { Bell, BookOpen, Briefcase, CalendarDays, GraduationCap, Home, LogOut, Menu, MessageCircle, Search, Shield, User, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -28,12 +28,14 @@ export function Header() {
   const isTutor = me?.roles.includes('TUTOR');
   const isParent = me?.roles.some((r) => r === 'PARENT' || r === 'STUDENT');
   const isAdmin = me?.roles.includes('ADMIN');
+  const hasBottomNav = !!me && (isTutor || isParent);
 
   const links = (
     <>
       <NavLink href="/gia-su">Tìm gia sư</NavLink>
       {(!me || isParent) && <NavLink href="/phu-huynh/dang-yeu-cau">Đăng yêu cầu</NavLink>}
       {me && <NavLink href="/lop-hoc">Lớp học</NavLink>}
+      {me && <NavLink href="/lich">Lịch</NavLink>}
       {isParent && <NavLink href="/phu-huynh">Phụ huynh</NavLink>}
       {isTutor && <NavLink href="/gia-su-panel">Góc gia sư</NavLink>}
       {!me && <NavLink href="/tro-thanh-gia-su">Trở thành gia sư</NavLink>}
@@ -52,7 +54,7 @@ export function Header() {
         <div className="ml-auto flex items-center gap-1">
           {me ? (
             <>
-              <Link href="/tin-nhan" className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100" aria-label="Tin nhắn">
+              <Link href="/tin-nhan" className={`relative rounded-lg p-2 text-slate-600 hover:bg-slate-100 ${hasBottomNav ? 'hidden md:block' : ''}`} aria-label="Tin nhắn">
                 <MessageCircle className="h-5 w-5" />
                 {unreadMessages > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-rose-500 px-1 text-center text-[11px] font-bold text-white">{unreadMessages}</span>}
               </Link>
@@ -103,9 +105,53 @@ export function Header() {
   );
 }
 
-export function Footer() {
+function TabLink({ href, icon: Icon, label, badge, match }: { href: string; icon: typeof Home; label: string; badge?: number; match?: (p: string) => boolean }) {
+  const pathname = usePathname();
+  const active = match ? match(pathname) : pathname === href || pathname.startsWith(href + '/');
   return (
-    <footer className="mt-20 border-t border-slate-200 bg-white">
+    <Link href={href} aria-current={active ? 'page' : undefined}
+      className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium ${active ? 'text-brand-700' : 'text-slate-500'}`}>
+      <span className="relative">
+        <Icon className={`h-[22px] w-[22px] ${active ? 'stroke-[2.4]' : ''}`} />
+        {!!badge && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[10px] font-bold leading-4 text-white">{badge > 9 ? '9+' : badge}</span>}
+      </span>
+      {label}
+    </Link>
+  );
+}
+
+/** Thanh điều hướng kiểu ứng dụng cho điện thoại — chỉ khi đã đăng nhập. */
+export function BottomNav() {
+  const { me } = useAuth();
+  const { unreadMessages } = useLive();
+  const isTutor = !!me?.roles.includes('TUTOR');
+  const isParent = !!me?.roles.some((r) => r === 'PARENT' || r === 'STUDENT');
+  const show = !!me && (isTutor || isParent);
+  useEffect(() => {
+    if (show) document.body.dataset.bnav = '1';
+    else delete document.body.dataset.bnav;
+    return () => { delete document.body.dataset.bnav; };
+  }, [show]);
+  if (!show) return null;
+  const home = isTutor ? '/gia-su-panel' : '/phu-huynh';
+  return (
+    <nav aria-label="Điều hướng chính"
+      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <TabLink href={home} icon={Home} label="Trang chủ" match={(p) => p === home} />
+      {isTutor
+        ? <TabLink href="/gia-su-panel/lop-moi" icon={Briefcase} label="Tìm lớp" />
+        : <TabLink href="/gia-su" icon={Search} label="Tìm gia sư" match={(p) => p === '/gia-su' || p.startsWith('/tim-gia-su')} />}
+      <TabLink href="/lop-hoc" icon={BookOpen} label="Lớp học" />
+      <TabLink href="/lich" icon={CalendarDays} label="Lịch" />
+      <TabLink href="/tin-nhan" icon={MessageCircle} label="Tin nhắn" badge={unreadMessages} />
+    </nav>
+  );
+}
+
+export function Footer() {
+  const { me } = useAuth();
+  return (
+    <footer className={`mt-20 border-t border-slate-200 bg-white ${me ? 'hidden md:block' : ''}`}>
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-sm text-slate-600 sm:grid-cols-3 sm:px-6">
         <div>
           <p className="text-lg font-extrabold text-brand-800">Learnly</p>

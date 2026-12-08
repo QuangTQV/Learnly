@@ -6,7 +6,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { post } from '@/lib/api';
 import type { Me } from '@/lib/types';
 import { useAuth } from '../providers';
-import { Alert, Button, Field } from '../ui';
+import { Alert, Button, Field, PasswordInput } from '../ui';
 
 export function homeFor(me: Me) {
   if (me.roles.includes('ADMIN')) return '/admin';
@@ -46,7 +46,7 @@ export function LoginForm() {
     <form onSubmit={submit} className="space-y-4">
       <Alert>{error}</Alert>
       <Field label="Số điện thoại"><input className="input" inputMode="tel" autoComplete="tel" placeholder="0912 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} required /></Field>
-      <Field label="Mật khẩu"><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+      <Field label="Mật khẩu"><PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
       <div className="flex justify-end text-sm"><Link href="/quen-mat-khau" className="link">Quên mật khẩu?</Link></div>
       <Button type="submit" loading={pending} className="w-full" size="lg">Đăng nhập</Button>
       <p className="text-center text-sm text-slate-600">Chưa có tài khoản? <Link className="link" href={`/dang-ky${params.get('next') ? `?next=${encodeURIComponent(params.get('next')!)}` : ''}`}>Đăng ký</Link></p>
@@ -100,7 +100,7 @@ export function RegisterForm() {
       <Alert>{error}</Alert>
       <Field label="Họ và tên"><input className="input" autoComplete="name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required /></Field>
       <Field label="Số điện thoại" hint="Dùng để đăng nhập và xác minh tài khoản. Không hiển thị công khai."><input className="input" inputMode="tel" autoComplete="tel" placeholder="0912 345 678" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required /></Field>
-      <Field label="Mật khẩu" hint="Tối thiểu 8 ký tự"><input className="input" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8} /></Field>
+      <Field label="Mật khẩu" hint="Tối thiểu 8 ký tự"><PasswordInput autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8} /></Field>
       <label className="flex items-start gap-2 text-sm text-slate-600">
         <input type="checkbox" className="mt-1" checked={form.acceptTerms} onChange={(e) => setForm({ ...form, acceptTerms: e.target.checked })} />
         <span>Tôi đồng ý với <Link href="/dieu-khoan" className="link" target="_blank">Điều khoản sử dụng</Link> và <Link href="/chinh-sach-bao-mat" className="link" target="_blank">Chính sách bảo vệ dữ liệu cá nhân</Link>.</span>
@@ -200,7 +200,7 @@ export function ResetPasswordForm() {
       <Alert kind="info">Nếu số điện thoại đã đăng ký, bạn sẽ nhận được mã trong giây lát.</Alert>
       <Alert>{error}</Alert>
       <Field label="Mã xác thực"><input className="input tracking-widest" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} required /></Field>
-      <Field label="Mật khẩu mới" hint="Tối thiểu 8 ký tự. Mọi thiết bị khác sẽ bị đăng xuất."><input className="input" type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+      <Field label="Mật khẩu mới" hint="Tối thiểu 8 ký tự. Mọi thiết bị khác sẽ bị đăng xuất."><PasswordInput minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
       <Button type="submit" loading={pending} className="w-full" size="lg">Đặt lại mật khẩu</Button>
     </form>
   );

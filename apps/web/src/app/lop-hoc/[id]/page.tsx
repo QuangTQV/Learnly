@@ -3,10 +3,12 @@ import { AlertTriangle, BookOpen, CalendarPlus, CheckCircle2, MapPin, MessageCir
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
-import { DAY_LABELS, DISPUTE_TYPES, LABELS, minuteToHHMM, vnDateIso } from '@learnly/shared';
+import { DAY_LABELS, describeWeeklySchedule, DISPUTE_TYPES, LABELS, minuteToHHMM, vnDateIso } from '@learnly/shared';
 import { FreeSlotPicker } from '@/components/domain';
 import { AiSessionNote } from '@/components/pages/ai-helpers';
 import { ProgressReportSection, SharedDocsSection } from '@/components/pages/class-ai';
+import { HomeworkSection, TuitionSection } from '@/components/pages/classroom';
+import { PushPrompt } from '@/components/push';
 import { RequireAuth } from '@/components/require-auth';
 import { Alert, Avatar, Badge, Button, ButtonLink, Container, Empty, Field, Modal, PageHeader, Spinner, StarInput, Stars } from '@/components/ui';
 import { post } from '@/lib/api';
@@ -16,14 +18,14 @@ import type { Order, Session } from '@/lib/types';
 
 interface Review { id: string; rating: number; comment: string; tutorReply: string | null; status: string; criteria: Record<string, number> | null }
 interface Detail {
-  id: string; status: string; role: 'tutor' | 'parent'; mode: string; hourlyRate: number; sessionMinutes: number;
+  id: string; status: string; role: 'tutor' | 'parent'; origin: 'MARKETPLACE' | 'TUTOR_OWN'; mode: string; hourlyRate: number; sessionMinutes: number;
   subjectName: string; gradeName: string; startedAt: string | null; endedAt: string | null; endReason: string | null; trialFeedback: string | null;
   conversationId: string | null;
   student: { id: string; fullName: string; learningNotes: string | null; schoolName: string | null };
   tutor: { id: string; slug: string; fullName: string; avatarUrl: string | null; phone: string | null };
   parent: { id: string; fullName: string; phone: string | null };
   location: { provinceName: string | null; wardName: string | null; addressDetail: string | null } | null;
-  requestDescription: string;
+  requestDescription: string | null;
   schedules: { dayOfWeek: number; startMinute: number; durationMinutes: number }[];
   sessions: Session[];
   orders?: Order[];
@@ -60,6 +62,23 @@ function EngagementPage() {
   const pendingOrder = e.orders?.find((o) => o.status === 'PENDING');
   const live = ['TRIAL_SCHEDULED', 'TRIAL_COMPLETED', 'ACTIVE', 'PAUSED'].includes(e.status);
   const counterpart = isTutor ? { name: e.parent.fullName, phone: e.parent.phone, label: 'Phụ huynh' } : { name: e.tutor.fullName, phone: e.tutor.phone, label: 'Gia sư' };
+
+  const contactCard = (
+<div className="card p-5">
+            <div className="flex items-center gap-3">
+              <Avatar url={isTutor ? null : e.tutor.avatarUrl} name={counterpart.name} size={48} />
+              <div><p className="text-xs text-slate-500">{counterpart.label}</p><p className="font-semibold">{counterpart.name}</p></div>
+            </div>
+            {counterpart.phone ? (
+              <a href={`tel:${counterpart.phone}`} className="mt-3 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 font-semibold text-brand-800"><Phone className="h-4 w-4" /> {phoneText(counterpart.phone)}</a>
+            ) : <p className="mt-3 text-sm text-slate-500">Thông tin liên hệ được ẩn khi lớp không còn hoạt động.</p>}
+            {e.location && (
+              <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {[e.location.addressDetail, e.location.wardName, e.location.provinceName].filter(Boolean).join(', ')}</p>
+            )}
+            {e.mode === 'ONLINE' && <p className="mt-3 text-sm text-slate-600">Học online — hai bên thống nhất công cụ (Google Meet, Zoom…) qua tin nhắn.</p>}
+          </div>
+  );
+  const inTrial = e.status === 'TRIAL_SCHEDULED';
 
   const quick = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
@@ -104,7 +123,7 @@ function EngagementPage() {
     <Container className="py-8">
       <PageHeader
         title={`${e.subjectName} · ${e.gradeName}`}
-        subtitle={<>{e.student.fullName} học với <Link href={`/gia-su/${e.tutor.slug}`} className="link">{e.tutor.fullName}</Link> · <Badge color={e.status === 'ACTIVE' ? 'green' : e.status.startsWith('TRIAL') ? 'amber' : 'slate'}>{LABELS.engagementStatus[e.status as keyof typeof LABELS.engagementStatus]}</Badge></>}
+        subtitle={<><span className="mr-2">{e.student.fullName} học với <Link href={`/gia-su/${e.tutor.slug}`} className="link">{e.tutor.fullName}</Link></span><Badge color={e.status === 'ACTIVE' ? 'green' : e.status.startsWith('TRIAL') ? 'amber' : 'slate'}>{LABELS.engagementStatus[e.status as keyof typeof LABELS.engagementStatus]}</Badge></>}
         actions={<>
           {e.conversationId && <ButtonLink href={`/tin-nhan?c=${e.conversationId}`} variant="outline"><MessageCircle className="h-4 w-4" /> Nhắn tin</ButtonLink>}
           {live && e.status !== 'TRIAL_COMPLETED' && <Button variant="secondary" onClick={() => setModal({ kind: 'add' })}><CalendarPlus className="h-4 w-4" /> {needsTrialReschedule ? 'Đặt lại giờ học thử' : 'Thêm buổi'}</Button>}
@@ -112,6 +131,7 @@ function EngagementPage() {
       />
       {params.get('booked') && <div className="mb-5"><Alert kind="success">Đã đặt lịch học thử! Gia sư đã nhận được thông báo. Bạn có thể liên hệ trực tiếp qua số điện thoại bên dưới hoặc nhắn tin trên Learnly.</Alert></div>}
       <div className="mb-5"><Alert>{msg}</Alert></div>
+      <PushPrompt />
 
       {canDecide && (
         <div className="card mb-6 border-amber-200 bg-amber-50 p-5">
@@ -130,6 +150,8 @@ function EngagementPage() {
         <div className="mb-6"><Alert kind="info">Đang chờ phụ huynh quyết định sau buổi học thử. Bạn không mất phí nếu phụ huynh không tiếp tục.</Alert></div>
       )}
 
+      {inTrial && !canDecide && <TrialSteps isTutor={isTutor} trialAt={trial?.status === 'SCHEDULED' ? trial.startsAt : null} />}
+
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           {needsAction.length > 0 && (
@@ -142,37 +164,29 @@ function EngagementPage() {
             <h2 className="border-b border-slate-100 px-4 py-3 font-semibold">Buổi học sắp tới</h2>
             {upcoming.length ? <div className="divide-y divide-slate-100">{upcoming.map(sessionRow)}</div> : <p className="p-4 text-sm text-slate-500">{needsTrialReschedule ? 'Buổi học thử đã bị hủy — hãy đặt lại giờ học thử.' : 'Không có buổi học sắp tới.'}</p>}
           </section>
-          <section className="card overflow-hidden">
+          {!(inTrial && !history.length) && <section className="card overflow-hidden">
             <h2 className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 font-semibold"><BookOpen className="h-4 w-4" /> Nhật ký học tập</h2>
             {history.length ? <div className="divide-y divide-slate-100">{history.map(sessionRow)}</div> : <p className="p-4 text-sm text-slate-500">Sau mỗi buổi, gia sư sẽ ghi lại nội dung đã dạy và bài tập về nhà tại đây.</p>}
-          </section>
-          <ProgressReportSection engagementId={e.id} isTutor={isTutor} />
+          </section>}
+          {!inTrial && <HomeworkSection engagementId={e.id} isTutor={isTutor} live={live} />}
+          <TuitionSection engagementId={e.id} isTutor={isTutor} canBill={['ACTIVE', 'PAUSED', 'ENDED'].includes(e.status)} />
+          {!inTrial && <ProgressReportSection engagementId={e.id} isTutor={isTutor} />}
           <SharedDocsSection engagementId={e.id} isTutor={isTutor} />
         </div>
 
-        <aside className="space-y-4">
-          <div className="card p-5">
-            <div className="flex items-center gap-3">
-              <Avatar url={isTutor ? null : e.tutor.avatarUrl} name={counterpart.name} size={48} />
-              <div><p className="text-xs text-slate-500">{counterpart.label}</p><p className="font-semibold">{counterpart.name}</p></div>
-            </div>
-            {counterpart.phone ? (
-              <a href={`tel:${counterpart.phone}`} className="mt-3 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 font-semibold text-brand-800"><Phone className="h-4 w-4" /> {phoneText(counterpart.phone)}</a>
-            ) : <p className="mt-3 text-sm text-slate-500">Thông tin liên hệ được ẩn khi lớp không còn hoạt động.</p>}
-            {e.location && (
-              <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {[e.location.addressDetail, e.location.wardName, e.location.provinceName].filter(Boolean).join(', ')}</p>
-            )}
-            {e.mode === 'ONLINE' && <p className="mt-3 text-sm text-slate-600">Học online — hai bên thống nhất công cụ (Google Meet, Zoom…) qua tin nhắn.</p>}
-          </div>
+        <aside className="contents lg:block lg:space-y-4">
+          {/* Điện thoại: aside "tan" vào lưới để thẻ liên hệ lên đầu trang, các thẻ còn lại xuống cuối. */}
+          <div className="order-first lg:order-none">{contactCard}</div>
 
           <div className="card space-y-2 p-5 text-sm">
             <h3 className="font-semibold">Thông tin lớp</h3>
             <p>Học phí: <b>{formatVnd(e.hourlyRate)}/giờ</b> · {e.sessionMinutes} phút/buổi</p>
-            {e.schedules.length > 0 && <p>Lịch cố định: {e.schedules.map((s) => `${DAY_LABELS[s.dayOfWeek]} ${minuteToHHMM(s.startMinute)}`).join(', ')}</p>}
+            {e.schedules.length > 0 && <p>Lịch cố định: <b>{describeWeeklySchedule(e.schedules)}</b></p>}
             {e.startedAt && <p>Bắt đầu: {formatDate(e.startedAt)}</p>}
             {e.endedAt && <p>Kết thúc: {formatDate(e.endedAt)}{e.endReason ? ` — ${e.endReason}` : ''}</p>}
             {isTutor && e.student.learningNotes && <p className="rounded-lg bg-slate-50 p-2.5"><b>Ghi chú của phụ huynh:</b> {e.student.learningNotes}</p>}
-            {isTutor && <p className="rounded-lg bg-slate-50 p-2.5"><b>Yêu cầu ban đầu:</b> {e.requestDescription}</p>}
+            {isTutor && e.requestDescription && <p className="rounded-lg bg-slate-50 p-2.5"><b>Yêu cầu ban đầu:</b> {e.requestDescription}</p>}
+            {e.origin === 'TUTOR_OWN' && <p className="text-xs text-slate-500">Lớp do gia sư mời tham gia Learnly.</p>}
           </div>
 
           {e.canReview && (
@@ -415,4 +429,32 @@ function AddSessionModal({ e, trial, onClose, onDone }: { e: Detail; trial: bool
 
 export default function Page() {
   return <RequireAuth><Suspense fallback={<Spinner />}><EngagementPage /></Suspense></RequireAuth>;
+}
+
+/** Giai đoạn học thử: cho hai bên thấy mình đang ở đâu và điều gì xảy ra tiếp theo. */
+function TrialSteps({ isTutor, trialAt }: { isTutor: boolean; trialAt: string | null }) {
+  const steps = isTutor
+    ? [
+        ['Dạy buổi học thử', trialAt ? formatDateTime(trialAt) : 'Thống nhất giờ với phụ huynh'],
+        ['Ghi nhận buổi học', 'Ghi lại nội dung đã dạy và nhận xét — phụ huynh dựa vào đó để quyết định'],
+        ['Phụ huynh quyết định', 'Phí kết nối chỉ phát sinh nếu phụ huynh học tiếp'],
+      ]
+    : [
+        ['Học thử', trialAt ? formatDateTime(trialAt) : 'Chọn lại giờ học thử'],
+        ['Gia sư gửi nhận xét', 'Nội dung đã dạy và đánh giá trình độ của con'],
+        ['Bạn quyết định', 'Học tiếp với gia sư, hoặc dừng mà không mất phí với Learnly'],
+      ];
+  return (
+    <ol className="card mb-6 grid gap-4 p-5 sm:grid-cols-3">
+      {steps.map(([title, desc], i) => (
+        <li key={title} className="flex gap-3">
+          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${i === 0 ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-500'}`}>{i + 1}</span>
+          <span>
+            <span className={`block font-semibold ${i === 0 ? 'text-slate-900' : 'text-slate-600'}`}>{title}</span>
+            <span className="block text-sm text-slate-500">{desc}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
 }

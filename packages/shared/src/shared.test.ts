@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeVi, normalizePhoneVN, detectContactInfo, calcConnectionFee,
-  fromVnLocal, toVnParts, countFittingSessions,
+  fromVnLocal, toVnParts, countFittingSessions, describeWeeklySchedule,
 } from './index';
 
 test('normalizeVi bỏ dấu và chuẩn hóa', () => {
@@ -43,4 +43,80 @@ test('countFittingSessions', () => {
   const want = [{ dayOfWeek: 2, startMinute: 1140, endMinute: 1260 }, { dayOfWeek: 4, startMinute: 1080, endMinute: 1260 }];
   assert.equal(countFittingSessions(tutor, want, 90), 1);
   assert.equal(countFittingSessions(tutor, want, 60), 2);
+});
+
+// ---------- Công cụ gia sư ----------
+import { crc16, buildVietQr, transferNote, invoiceTransferNote, billableSessions, sessionFee, tutorBankSchema, createInvoiceSchema } from './index';
+
+test('crc16 CCITT-FALSE theo vector chuẩn', () => {
+  assert.equal(crc16('123456789'), '29B1');
+});
+
+test('buildVietQr: cấu trúc EMVCo + CRC hợp lệ', () => {
+  const qr = buildVietQr({ bin: '970436', accountNo: '0011001234567', amount: 1_200_000, note: 'HP12 Minh T12 2026' });
+  assert.ok(qr.startsWith('000201010212'));
+  assert.ok(qr.includes('0010A000000727'));
+  assert.ok(qr.includes('00069704360113' + '0011001234567'));
+  assert.ok(qr.includes('0208QRIBFTTA'));
+  assert.ok(qr.includes('5303704') && qr.includes('54071200000') && qr.includes('5802VN'));
+  assert.ok(qr.includes('62220818HP12 MINH T12 2026'));
+  assert.equal(qr.slice(-4), crc16(qr.slice(0, -4)));
+  // Không có số tiền: QR tĩnh
+  assert.ok(buildVietQr({ bin: '970436', accountNo: '123456' }).startsWith('000201010211'));
+});
+
+test('transferNote bỏ dấu, bỏ ký tự đặc biệt, giới hạn độ dài', () => {
+  assert.equal(transferNote('Học phí Đức – tháng 9!'), 'HOC PHI DUC THANG 9');
+  assert.equal(invoiceTransferNote(57, 'Nguyễn Văn Đạt', '2026-09'), 'HP57 DAT T9 2026');
+  assert.ok(transferNote('a'.repeat(40)).length <= 25);
+});
+
+test('billableSessions: tính đúng buổi, không tính buổi gia sư hủy', () => {
+  const t = 'tutor';
+  const base = { isLateCancel: false, cancelledById: null };
+  const s = (id: string, status: string, extra: Partial<{ isLateCancel: boolean; cancelledById: string | null }> = {}) => ({
+    id, status, startsAt: `2026-09-0${id}T11:00:00.000Z`, endsAt: `2026-09-0${id}T12:30:00.000Z`, ...base, ...extra,
+  });
+  const items = billableSessions([
+    s('1', 'COMPLETED'), s('2', 'NO_SHOW_STUDENT'), s('3', 'CANCELLED', { isLateCancel: true, cancelledById: 'parent' }),
+    s('4', 'CANCELLED', { isLateCancel: true, cancelledById: t }), s('5', 'NO_SHOW_TUTOR'), s('6', 'SCHEDULED'),
+  ], t, 200_000);
+  assert.deepEqual(items.map((i) => [i.sessionId, i.reason, i.suggested, i.amount]), [
+    ['1', 'COMPLETED', true, 300_000], ['2', 'NO_SHOW_STUDENT', true, 300_000], ['3', 'LATE_CANCEL', false, 300_000],
+  ]);
+  assert.equal(sessionFee(180_000, 90), 270_000);
+  assert.equal(sessionFee(175_000, 90), 263_000);
+});
+
+test('schema ngân hàng và hóa đơn', () => {
+  assert.equal(tutorBankSchema.parse({ bankBin: '970436', bankAccountNo: '0011001234567', bankAccountName: 'Nguyễn Thị Hoa' }).bankAccountName, 'NGUYEN THI HOA');
+  assert.equal(tutorBankSchema.safeParse({ bankBin: '123', bankAccountNo: '0011', bankAccountName: 'A B' }).success, false);
+  assert.equal(createInvoiceSchema.safeParse({ period: '2026-09', sessionIds: [], adjustment: 50_000 }).success, false);
+  assert.equal(createInvoiceSchema.safeParse({ period: '2026-13', sessionIds: [] }).success, false);
+});
+
+import { bankNameMatches, detectPrepaymentRequest } from './index';
+
+test('bankNameMatches: không dấu, không phân biệt hoa thường', () => {
+  assert.equal(bankNameMatches('NGUYEN THI LAN', 'Nguyễn  Thị Lan'), true);
+  assert.equal(bankNameMatches('TRAN VAN B', 'Nguyễn Thị Lan'), false);
+  assert.equal(bankNameMatches('NGUYEN LAN', 'Nguyễn Thị Lan'), false);
+  assert.equal(bankNameMatches('', ''), false);
+});
+
+test('detectPrepaymentRequest: bắt đề nghị trả trước, không bắt câu bình thường', () => {
+  for (const t of ['Chị chuyển khoản trước cho em nhé', 'Anh đặt cọc 500k giúp em', 'Đóng trọn gói 3 tháng được giảm 10%', 'ck trước giúp em', 'Phụ huynh đóng 2 tháng một lần', 'Gửi tiền học phí trước cho cô']) {
+    assert.equal(detectPrepaymentRequest(t), true, t);
+  }
+  for (const t of ['Buổi trước con làm bài tốt', 'Hôm nay học trước bài 5 nhé', 'Cảm ơn cô, con tiến bộ nhiều', 'Mình học thứ 3 trước 7h được không']) {
+    assert.equal(detectPrepaymentRequest(t), false, t);
+  }
+});
+
+test('describeWeeklySchedule gộp ngày cùng giờ và dãy liên tiếp', () => {
+  const at = (days: number[], m: number) => days.map((d) => ({ dayOfWeek: d, startMinute: m }));
+  assert.equal(describeWeeklySchedule(at([0, 1, 2, 3, 4, 5, 6], 1080)), 'T2–CN · 18:00');
+  assert.equal(describeWeeklySchedule(at([2, 5], 1080)), 'T3, T6 · 18:00');
+  assert.equal(describeWeeklySchedule([...at([2, 5], 1080), ...at([0], 480)]), 'T3, T6 · 18:00; CN · 08:00');
+  assert.equal(describeWeeklySchedule(at([1, 2, 3, 5], 1110)), 'T2–T4, T6 · 18:30');
 });

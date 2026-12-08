@@ -13,6 +13,8 @@ interface Profile extends TutorCardData {
   bio: string;
   memberSince: string;
   responseRate: number | null;
+  paidFamilies: number;
+  payeeVerified: boolean;
   subjectsDetail: { subjectId: string; subjectName: string; grades: { id: string; name: string }[] }[];
   goals: { id: string; name: string }[];
   availability: WeeklySlot[];
@@ -50,9 +52,11 @@ export default async function TutorProfilePage({ params }: { params: Promise<{ s
                   {t.ratingCount > 0 ? <Stars value={t.ratingAvg} count={t.ratingCount} size={16} /> : <Badge color="brand">Gia sư mới</Badge>}
                   {t.yearsExperience > 0 && <span>{t.yearsExperience} năm kinh nghiệm</span>}
                   {t.completedSessions > 0 && <span>{t.completedSessions} buổi đã dạy trên Learnly</span>}
+                  {t.paidFamilies > 0 && <span>{t.paidFamilies} gia đình đã thanh toán học phí qua Learnly</span>}
                   {t.responseRate !== null && <span>Phản hồi {Math.round(t.responseRate * 100)}%</span>}
                 </div>
                 <div className="mt-3"><VerifiedBadges badges={t.verifiedBadges} /></div>
+                {t.payeeVerified && <p className="mt-2 text-sm text-emerald-700">✓ Tài khoản nhận học phí trùng tên trên CCCD đã xác minh</p>}
               </div>
             </div>
           </div>
@@ -128,6 +132,17 @@ export default async function TutorProfilePage({ params }: { params: Promise<{ s
           </div>
         </aside>
       </div>
+      {/* Điện thoại: nút đặt học thử luôn trong tầm tay, không phải cuộn xuống cuối trang. */}
+      <div className="fixed inset-x-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden" style={{ bottom: 'var(--bnav, 0px)' }}>
+        <div className="mx-auto flex max-w-xl items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="leading-tight"><span className="text-lg font-bold">{formatVnd(t.hourlyRate)}</span><span className="text-sm text-slate-500">/giờ</span></p>
+            <p className="truncate text-xs text-slate-500">Học thử trước · gia sư xác nhận trong 48 giờ</p>
+          </div>
+          <ButtonLink href={bookHref}><CalendarCheck className="h-4 w-4" /> Đặt học thử</ButtonLink>
+        </div>
+      </div>
+      <div className="h-20 lg:hidden" aria-hidden />
     </Container>
   );
 }

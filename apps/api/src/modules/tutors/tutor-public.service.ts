@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { addDaysIso, fromVnLocal, normalizeVi, TutorSearchInput, vnDateIso } from '@learnly/shared';
+import { addDaysIso, fromVnLocal, normalizeVi, TutorSearchInput, vnDateIso, bankNameMatches } from '@learnly/shared';
 import { notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { CatalogService } from '../catalog/catalog.module';
@@ -151,8 +151,15 @@ export class TutorPublicService {
     for (const s of p.subjects) subjectMap.set(s.subjectId, [...(subjectMap.get(s.subjectId) ?? []), s.gradeLevelId]);
     const gradeOrder = [...names.grades.keys()];
     const [card] = await this.cards([p.userId]);
+    // Chỉ tính lớp kết nối qua Learnly (lớp tự mời không kiểm chứng được) và mỗi gia đình một lần
+    const paidFamilies = await this.prisma.tuitionInvoice.findMany({
+      where: { tutorId: p.userId, status: 'PAID', engagement: { origin: 'MARKETPLACE' } }, distinct: ['payerUserId'], select: { payerUserId: true },
+    });
+    const payeeVerified = !!p.bankAccountName && p.verifiedBadges.includes('IDENTITY') && bankNameMatches(p.bankAccountName, p.user.fullName);
     return {
       ...card,
+      paidFamilies: paidFamilies.length,
+      payeeVerified,
       status: p.status,
       bio: p.bio,
       gender: p.gender,

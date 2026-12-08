@@ -255,6 +255,107 @@ test('AI: gia sư viết tiêu đề và giới thiệu hồ sơ bằng AI', asy
   await expect(page.getByText('Thêm kết quả thi của học sinh cũ')).toBeVisible();
 });
 
+let inviteUrl = '';
+let ownClassUrl = '';
+const OWN_PARENT_PHONE = `097${suffix}`;
+
+test('gia sư mời học sinh đang dạy: tạo link mời', async ({ page }) => {
+  await login(page, TUTOR_PHONE, /\/gia-su-panel/);
+  await page.getByRole('link', { name: 'Mời học sinh' }).first().click();
+  await page.waitForURL(/moi-hoc-sinh/);
+  await page.getByLabel('Tên học sinh').fill('Hoàng Gia Bảo');
+  await page.getByLabel('Môn').selectOption('toan');
+  await page.getByLabel('Lớp', { exact: true }).selectOption('lop_9');
+  await page.getByLabel('Học phí (đ/giờ)').fill('200000');
+  await expect(page.getByText('300.000đ/buổi 90 phút')).toBeVisible();
+  for (const d of ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']) await page.getByRole('checkbox', { name: d }).check();
+  await page.getByLabel('Địa điểm / cách học (không bắt buộc)').fill('Nhà riêng, ngõ 12 Trần Phú');
+  await page.getByRole('button', { name: 'Tạo link mời' }).click();
+  const link = page.locator('p.break-all');
+  await expect(link).toContainText('/moi/');
+  inviteUrl = new URL((await link.textContent())!.trim()).pathname;
+  await expect(page.getByText('Chờ phụ huynh nhận')).toBeVisible();
+});
+
+test('phụ huynh mới mở link mời, đăng ký và vào lớp; nộp bài tập', async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(inviteUrl);
+  await expect(page.getByRole('heading', { name: 'Nguyễn Thị Lan' })).toBeVisible();
+  await expect(page.getByText('cho Bảo')).toBeVisible();
+  await page.getByRole('link', { name: 'Đăng ký' }).last().click();
+  await page.waitForURL(/\/dang-ky/);
+  await expect(page.getByRole('button', { name: /^Phụ huynh/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Họ và tên').fill('Hoàng Văn Nam');
+  await page.getByLabel('Số điện thoại').fill(OWN_PARENT_PHONE);
+  await page.getByLabel('Mật khẩu').fill(PASSWORD);
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
+  await page.waitForURL(/\/xac-minh/);
+  await page.getByPlaceholder('••••••').fill(await otpFor(OWN_PARENT_PHONE));
+  await page.getByRole('button', { name: 'Xác minh' }).click();
+  await page.waitForURL(new RegExp(inviteUrl));
+  await page.getByLabel('Họ tên học sinh').fill('Hoàng Gia Bảo');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Vào lớp học' }).click();
+  await page.waitForURL(/\/lop-hoc\/[0-9a-f-]{36}$/);
+  ownClassUrl = new URL(page.url()).pathname;
+  await expect(page.getByText('Lớp do gia sư mời tham gia Learnly.')).toBeVisible();
+  await expect(page.getByText('Nhà riêng, ngõ 12 Trần Phú')).toBeVisible();
+
+  // Nộp ảnh bài làm
+  await page.getByRole('button', { name: 'Nộp bài' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'bai-lam.png', mimeType: 'image/png', buffer: PNG });
+  await expect(dialog.getByText('✓ bai-lam.png')).toBeVisible();
+  await dialog.getByLabel('Ghi chú cho gia sư (không bắt buộc)').fill('Câu 5 con chưa làm được');
+  await dialog.getByRole('button', { name: 'Nộp bài' }).click();
+  await expect(page.getByText('Chờ chấm')).toBeVisible();
+});
+
+test('gia sư chấm bài, xem lịch dạy, khai báo tài khoản nhận học phí', async ({ page, request }) => {
+  await login(page, TUTOR_PHONE, /\/gia-su-panel/);
+  await page.goto(ownClassUrl);
+  await page.getByRole('button', { name: 'Chấm bài' }).click();
+  await page.getByLabel('Nhận xét').fill('Câu 5 sai dấu ở bước 2, các câu khác đúng.');
+  await page.getByLabel('Điểm (0–10, không bắt buộc)').fill('8');
+  await page.getByRole('button', { name: 'Gửi nhận xét' }).click();
+  await expect(page.getByText('8/10')).toBeVisible();
+  await expect(page.getByText('Đã chấm')).toBeVisible();
+
+  // Chưa có buổi đã dạy nào → hóa đơn trống, nhắc khai báo tài khoản
+  await page.getByRole('button', { name: 'Lập hóa đơn' }).click();
+  await expect(page.getByText(/Không có buổi nào cần tính tiền/)).toBeVisible();
+  await expect(page.getByText('Bạn chưa khai báo tài khoản nhận học phí.')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.goto('/lich');
+  await page.getByRole('button', { name: 'Tuần sau' }).click();
+  await expect(page.getByText('Hoàng Gia Bảo').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Lấy link lịch' }).click();
+  const feed = (await page.locator('.truncate').filter({ hasText: 'learnly.ics' }).textContent())!;
+  const ics = await request.get(new URL(feed).pathname);
+  expect(ics.ok()).toBeTruthy();
+  expect(await ics.text()).toContain('SUMMARY:Dạy Toán');
+
+  await page.goto('/gia-su-panel/hoc-phi');
+  await page.getByLabel('Ngân hàng').selectOption('970436');
+  await page.getByLabel('Số tài khoản').fill('0011001234567');
+  await page.getByLabel('Tên chủ tài khoản').fill('Nguyễn Thị Lan');
+  await page.getByRole('button', { name: 'Lưu tài khoản' }).click();
+  await expect(page.getByText('NGUYEN THI LAN')).toBeVisible();
+  // CCCD đã được admin xác minh ở bước trước và tên tài khoản trùng tên → có dấu xác nhận
+  await expect(page.getByText(/Trùng tên trên CCCD đã xác minh/)).toBeVisible();
+});
+
+test('PWA: manifest và biểu tượng app', async ({ request }) => {
+  const m = await request.get('/manifest.webmanifest');
+  expect(m.ok()).toBeTruthy();
+  expect(await m.json()).toMatchObject({ short_name: 'Learnly', display: 'standalone' });
+  const icon = await request.get('/icons/192');
+  expect(icon.headers()['content-type']).toBe('image/png');
+  expect((await request.get('/sw.js')).ok()).toBeTruthy();
+});
+
 test('trang chủ hiển thị tốt trên điện thoại (không tràn ngang)', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 740 }, isMobile: true });
   const page = await ctx.newPage();

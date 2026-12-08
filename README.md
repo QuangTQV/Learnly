@@ -20,6 +20,7 @@ pnpm dev:worker                # job định kỳ: hết hạn, nhắc lịch, t
 pnpm dev:web                   # http://localhost:3000
 ```
 
+- **Dữ liệu demo để tự thử:** khi API dev đang chạy, `pnpm --filter @learnly/api db:seed:demo` tạo gia sư đã duyệt (`0911000111`), phụ huynh vừa đặt học thử (`0922000222`), phụ huynh có lớp đang học, hóa đơn VietQR và bài tập chờ chấm (`0933000333`), cùng một link mời chưa ai nhận. Mật khẩu chung `Demo@1234`. Chạy lại an toàn; chỉ dành cho dev.
 - Ở môi trường dev, OTP không được gửi qua SMS mà in ra log của API (dòng `[DEV SMS]`).
 - Email do worker gửi vào Mailpit, xem tại http://localhost:8025.
 - Nếu cổng 3000 đã có ứng dụng khác chiếm: chạy `pnpm --filter @learnly/web dev -p 3100` và đặt `APP_URL=http://localhost:3100` trong `apps/api/.env`.
@@ -83,9 +84,27 @@ Khi `NODE_ENV=production`, API và worker **từ chối khởi động** nếu c
 5. **Pháp lý:** luật sư rà soát `/dieu-khoan` và `/chinh-sach-bao-mat` (hiện là bản nháp theo NĐ 13/2023).
 6. **Google:** khai báo `https://<domain>/sitemap.xml` với Google Search Console.
 
+## Công cụ quản lý lớp cho gia sư
+
+Nhóm tính năng này giúp gia sư có lý do dùng Learnly ngay cả khi sàn chưa có khách, và giúp hai bên tiếp tục dùng app sau khi đã ghép lớp xong.
+
+| Tính năng | Mô tả | Ở đâu |
+|---|---|---|
+| **Mời học sinh đang dạy** | Gia sư tạo link mời và gửi phụ huynh qua Zalo. Phụ huynh đăng ký, đồng ý, và lớp được tạo ngay (không học thử, không phí kết nối). Lớp tự mời không được đánh giá công khai và không cộng vào số liệu trên hồ sơ, để tránh gia sư tự mời người quen nâng điểm. | `/gia-su-panel/moi-hoc-sinh` → `/moi/[mã]` |
+| **Học phí tháng + VietQR** | Learnly tự tổng hợp các buổi cần tính tiền: buổi đã dạy và buổi học sinh vắng không báo; buổi phụ huynh hủy muộn do gia sư quyết định. Gia sư kiểm tra rồi gửi hóa đơn. Phụ huynh quét VietQR, tiền chuyển thẳng vào tài khoản gia sư; Learnly không giữ tiền nên không vướng giấy phép trung gian thanh toán. Hai bên bấm xác nhận. Hệ thống nhắc hóa đơn quá hạn, và ngày 1–5 hằng tháng nhắc gia sư lập hóa đơn. | Trang lớp (`#hoc-phi`), `/gia-su-panel/hoc-phi` |
+| **Lịch tổng + iCal** | Xem lịch mọi lớp theo tuần. Link lịch riêng tư để đồng bộ Google Calendar hoặc lịch iPhone, đổi link được khi lỡ chia sẻ. | `/lich` |
+| **Nộp và chấm bài tập** | Học sinh chụp ảnh bài làm theo buổi học hoặc phiếu bài tập rồi nộp. Gia sư chấm điểm, nhận xét, phụ huynh nhận thông báo. Ảnh chỉ gia sư và phụ huynh của lớp xem được. | Trang lớp (`#bai-tap`) |
+| **Cài app + thông báo đẩy** | PWA cài lên màn hình chính, Web Push nhắc lịch, báo hóa đơn, bài tập (miễn phí, không cần app native). iPhone cần iOS 16.4+ và thêm vào màn hình chính. | `/tai-khoan`, lời nhắc ở trang lớp |
+
+Bật thông báo đẩy: chạy `npx web-push generate-vapid-keys`, rồi đặt `VAPID_PUBLIC_KEY` và `VAPID_PRIVATE_KEY` cho API. Worker gửi thông báo mới mỗi 15 giây.
+
 ## Tính năng AI
 
-Mặc định dùng Claude (`claude-opus-5-5`) qua một cổng gọi LLM duy nhất (`apps/api/src/modules/ai`). Có thể đổi nhà cung cấp: nghiệp vụ chỉ phụ thuộc interface `LlmProvider` (`llm.ts`), chỉ `anthropic.provider.ts` dùng SDK Anthropic. Thêm nhà cung cấp mới gồm 2 bước: viết một lớp `implements LlmProvider`, rồi đăng ký trong `providers.ts`. Sau đó chọn bằng `AI_PROVIDER` / `AI_MODEL`. Mỗi nhà cung cấp tự giữ bảng giá của mình; với model chưa có giá, chi phí được tính theo mức đắt nhất để trần ngân sách không bị đánh giá thấp. Lưu ý: prompt được tinh chỉnh cho Claude, nên đánh giá lại chất lượng trước khi đổi model. Cổng này lo structured output, tự chuyển sang model dự phòng khi model chính từ chối, đếm token, tính chi phí, giới hạn số lượt theo ngày và áp trần ngân sách tháng.
+Mặc định dùng Claude (`claude-opus-5-5`) qua một cổng gọi LLM duy nhất (`apps/api/src/modules/ai`). Có thể đổi nhà cung cấp: nghiệp vụ chỉ phụ thuộc interface `LlmProvider` (`llm.ts`), chỉ `anthropic.provider.ts` dùng SDK Anthropic. Thêm nhà cung cấp mới gồm 2 bước: viết một lớp `implements LlmProvider`, rồi đăng ký trong `providers.ts`. Sau đó chọn bằng `AI_PROVIDER` / `AI_MODEL`. Mỗi nhà cung cấp tự giữ bảng giá của mình; với model chưa có giá, chi phí được tính theo mức đắt nhất để trần ngân sách không bị đánh giá thấp. Lưu ý: prompt được tinh chỉnh cho Claude, nên đánh giá lại chất lượng trước khi đổi model.
+
+Nhà cung cấp hiện có:
+- `anthropic` (mặc định): cần `ANTHROPIC_API_KEY`.
+- `azure-openai`: cần `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` và `AZURE_OPENAI_DEPLOYMENT`. Giá theo model đã deploy đặt qua `AZURE_OPENAI_PRICE_*`. Đặt `AZURE_OPENAI_REASONING_EFFORT=off` nếu deployment không phải model suy luận. Xem `apps/api/.env.example`. Cổng này lo structured output, tự chuyển sang model dự phòng khi model chính từ chối, đếm token, tính chi phí, giới hạn số lượt theo ngày và áp trần ngân sách tháng.
 
 | Ai dùng | Tính năng | Ở đâu |
 |---|---|---|

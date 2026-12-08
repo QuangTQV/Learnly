@@ -7,6 +7,8 @@ import { EngagementsService } from '../engagements/engagements.service';
 import { FilesService } from '../files/files.service';
 import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PushService } from '../notifications/push.service';
+import { TuitionService } from '../classroom/tuition.service';
 import { formatVnDateTime } from '../requests/requests.service';
 import { adminIds } from '../trust/trust.module';
 import { sendMail } from './mailer';
@@ -26,6 +28,8 @@ export class JobsService {
     private readonly engagements: EngagementsService,
     private readonly matching: MatchingService,
     private readonly files: FilesService,
+    private readonly push: PushService,
+    private readonly tuition: TuitionService,
   ) {}
 
   private async once(name: string, fn: () => Promise<void>) {
@@ -201,5 +205,16 @@ export class JobsService {
       await sendMail(n.user.email!, n.title, n.body, n.link ?? undefined);
       await this.prisma.notification.update({ where: { id: n.id }, data: { emailedAt: new Date() } });
     }
+  }
+
+  /** Thông báo đẩy tới điện thoại: gần thời gian thực (15 giây/lần). */
+  @Cron('*/15 * * * * *')
+  pushes() {
+    return this.once('push', async () => { await this.push.sendPending(); });
+  }
+
+  @Cron(CronExpression.EVERY_HOUR)
+  tuitionReminders() {
+    return this.once('tuition', async () => { await this.tuition.runReminders(); });
   }
 }

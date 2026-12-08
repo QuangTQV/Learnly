@@ -79,7 +79,17 @@ export function Providers({ children }: { children: ReactNode }) {
     return () => { listeners.current.delete(fn); };
   }, []);
 
+  // Đăng ký service worker để nhận thông báo đẩy (nếu người dùng đã bật)
+  useEffect(() => {
+    if (me && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
+  }, [me]);
+
   const logout = useCallback(async () => {
+    // Máy dùng chung: gỡ đăng ký thông báo đẩy của thiết bị này trước khi đăng xuất
+    try {
+      const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription();
+      if (sub) { await post('/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => undefined); await sub.unsubscribe(); }
+    } catch { /* bỏ qua */ }
     await post('/auth/logout').catch(() => undefined);
     setMe(null);
     router.push('/');

@@ -126,12 +126,12 @@ export class AiService {
 
   private async studentContext(e: Awaited<ReturnType<AiService['tutorEngagement']>>) {
     const names = await this.catalog.lookup();
-    const goals = e.request.goalTagIds.map((g) => names.goals.get(g)).filter(Boolean).join(', ');
+    const goals = (e.request?.goalTagIds ?? []).map((g) => names.goals.get(g)).filter(Boolean).join(', ');
     const recent = e.sessions.map((s) => `- ${vnDate(s.startsAt)}: ${s.topicsCovered.join('; ')}${s.tutorSummary ? ` — ${s.tutorSummary}` : ''}`).join('\n');
     return (
       P.tag('ten_hoc_sinh', givenName(e.student.fullName)) +
       P.tag('muc_tieu', goals) +
-      P.tag('tinh_hinh_hoc_tap', [e.student.learningNotes, e.request.description].filter(Boolean).join('\n')) +
+      P.tag('tinh_hinh_hoc_tap', [e.student.learningNotes, e.request?.description].filter(Boolean).join('\n')) +
       P.tag('cac_buoi_gan_day', recent)
     );
   }

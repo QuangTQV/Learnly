@@ -5,7 +5,7 @@ import { randomBytes } from 'crypto';
 import { slugify } from '@learnly/shared';
 import { hashToken } from '../../common/auth';
 import { config } from '../../common/config';
-import { conflict, notFound } from '../../common/errors';
+import { badRequest, conflict, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { FilesService } from '../files/files.service';
 import { OtpService } from './otp.service';
@@ -115,6 +115,16 @@ export class AuthService {
 
   async updateMe(userId: string, input: { fullName?: string; email?: string | null; avatarFileId?: string | null; addRole?: Role }) {
     if (input.avatarFileId) await this.files.assertOwnedPublic(input.avatarFileId, userId);
+    if (input.fullName !== undefined) {
+      // Họ tên đã đối chiếu với CCCD là căn cứ chống mạo danh (tên tài khoản nhận học phí, hồ sơ) → không tự đổi được
+      const [me, tutor] = await Promise.all([
+        this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { fullName: true } }),
+        this.prisma.tutorProfile.findUnique({ where: { userId }, select: { verifiedBadges: true } }),
+      ]);
+      if (tutor?.verifiedBadges.includes('IDENTITY') && input.fullName.trim() !== me.fullName) {
+        throw badRequest('Họ tên đã được xác minh theo CCCD nên không thể tự thay đổi. Vui lòng liên hệ Learnly nếu cần sửa.');
+      }
+    }
     await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.update({
         where: { id: userId },

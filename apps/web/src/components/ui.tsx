@@ -1,7 +1,7 @@
 'use client';
-import { Loader2, Star, X } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Star, X } from 'lucide-react';
 import Link from 'next/link';
-import { ButtonHTMLAttributes, ReactElement, ReactNode, cloneElement, isValidElement, useEffect, useId } from 'react';
+import { ButtonHTMLAttributes, InputHTMLAttributes, ReactElement, ReactNode, cloneElement, isValidElement, useEffect, useId, useState } from 'react';
 import { initials } from '@/lib/format';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline';
@@ -41,7 +41,8 @@ export function ButtonLink({ href, variant = 'primary', className = '', children
 export function Field({ label, hint, error, children, className = '' }: { label?: string; hint?: string; error?: string | null; children: ReactNode; className?: string }) {
   const autoId = useId();
   // Gắn nhãn với ô nhập (input/select/textarea) để trình đọc màn hình và click vào nhãn hoạt động đúng
-  const isControl = isValidElement(children) && typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type);
+  const isControl = isValidElement(children) && (
+    (typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type)) || children.type === PasswordInput);
   const props = isControl ? (children as ReactElement<{ id?: string }>).props : null;
   const id = props?.id ?? autoId;
   const noteId = `${id}-note`;
@@ -54,6 +55,21 @@ export function Field({ label, hint, error, children, className = '' }: { label?
       {control}
       {hint && !error && <p id={noteId} className="mt-1 text-xs text-slate-500">{hint}</p>}
       {error && <p id={noteId} className="mt-1 text-xs text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
+/** Ô mật khẩu có nút hiện/ẩn — gõ trên điện thoại dễ sai, cho phép xem lại. */
+export function PasswordInput({ className = '', ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <input {...props} type={shown ? 'text' : 'password'} className={`input pr-11 ${className}`} />
+      <button type="button" onClick={() => setShown(!shown)} aria-pressed={shown} title={shown ? 'Ẩn' : 'Hiện'}
+        aria-label={shown ? 'Ẩn ký tự đã nhập' : 'Hiện ký tự đã nhập'}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-600">
+        {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
     </div>
   );
 }

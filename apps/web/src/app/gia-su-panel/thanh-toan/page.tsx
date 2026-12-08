@@ -29,7 +29,7 @@ function Payments() {
 
   return (
     <Container className="max-w-4xl py-8">
-      <PageHeader title="Thanh toán" subtitle="Phí kết nối chỉ phát sinh khi phụ huynh đồng ý học tiếp sau buổi học thử." />
+      <PageHeader title="Phí kết nối Learnly" subtitle="Phí kết nối chỉ phát sinh khi phụ huynh đồng ý học tiếp sau buổi học thử." />
       <TutorNav />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       {loading ? <Spinner /> : !data?.length ? (

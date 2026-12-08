@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { detectContactInfo } from '@learnly/shared';
+import { detectContactInfo, detectPrepaymentRequest, PREPAYMENT_WARNING } from '@learnly/shared';
 import { badRequest, notFound } from '../../common/errors';
 import { PrismaService, Tx } from '../../common/prisma.service';
 import { CatalogService } from '../catalog/catalog.module';
@@ -107,9 +107,11 @@ export class MessagingService {
     const state = await this.canSend(conversationId);
     if (!state.ok) throw badRequest('Cuộc trò chuyện đã đóng vì yêu cầu không còn hiệu lực');
     const flagged = !state.contactRevealed && detectContactInfo(body);
+    // Đề nghị đặt cọc / trả trước: gắn cờ để người nhận thấy cảnh báo ngay dưới tin nhắn
+    const prepay = detectPrepaymentRequest(body);
     const message = await this.prisma.$transaction(async (tx) => {
       const m = await tx.message.create({
-        data: { conversationId, senderId: userId, body, flags: flagged ? ['contact_info_detected'] : [] },
+        data: { conversationId, senderId: userId, body, flags: [...(flagged ? ['contact_info_detected'] : []), ...(prepay ? ['prepayment_request'] : [])] },
       });
       await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: m.createdAt } });
       await tx.conversationParticipant.update({
@@ -120,7 +122,7 @@ export class MessagingService {
     });
     const participants = await this.prisma.conversationParticipant.findMany({ where: { conversationId } });
     this.realtime.emitToUsers(participants.map((p) => p.userId), 'message', { conversationId, message });
-    return { message, warning: flagged ? CONTACT_WARNING : null };
+    return { message, warning: prepay ? PREPAYMENT_WARNING : flagged ? CONTACT_WARNING : null };
   }
 
   async markRead(userId: string, conversationId: string) {

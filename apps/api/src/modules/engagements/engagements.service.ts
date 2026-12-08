@@ -32,7 +32,7 @@ export class EngagementsService {
   ) {}
 
   /** Xác định vai trò của user trong lớp: gia sư, hoặc phụ huynh/người giám hộ của học sinh. */
-  private async access(userId: string, engagementId: string): Promise<{ e: Engagement; role: Role }> {
+  async access(userId: string, engagementId: string): Promise<{ e: Engagement; role: Role }> {
     const e = await this.prisma.engagement.findUnique({ where: { id: engagementId } });
     if (!e) throw notFound('Lớp học');
     if (e.tutorId === userId) return { e, role: 'tutor' };
@@ -44,7 +44,7 @@ export class EngagementsService {
     throw notFound('Lớp học');
   }
 
-  private parentIds(e: Engagement) {
+  parentIds(e: Engagement) {
     return this.prisma.studentGuardian
       .findMany({ where: { studentId: e.studentId } })
       .then((g) => [...new Set([e.payerUserId, ...g.map((x) => x.guardianUserId)])]);
@@ -71,6 +71,7 @@ export class EngagementsService {
       studentName: e.student.fullName,
       tutorName: e.tutor.user.fullName,
       tutorAvatarUrl: this.files.publicUrl(e.tutor.user.avatarFileId),
+      origin: e.origin,
       nextSession: e.sessions[0] ?? null,
       hourlyRate: e.hourlyRate,
       updatedAt: e.updatedAt,
@@ -95,7 +96,7 @@ export class EngagementsService {
       },
     });
     const names = await this.catalog.lookup();
-    const ward = e.request.wardCode ? await this.prisma.ward.findUnique({ where: { code: e.request.wardCode } }) : null;
+    const ward = e.request?.wardCode ? await this.prisma.ward.findUnique({ where: { code: e.request.wardCode } }) : null;
     const revealed = !!e.contactRevealedAt && LIVE.includes(e.status as (typeof LIVE)[number]);
     const myReview = e.reviews.find((r) => r.authorId === userId) ?? null;
     const hasCompleted = e.sessions.some((s) => s.status === 'COMPLETED');
@@ -110,18 +111,19 @@ export class EngagementsService {
         avatarUrl: this.files.publicUrl(e.tutor.user.avatarFileId), phone: revealed ? e.tutor.user.phone : null,
       },
       parent: { id: e.payer.id, fullName: e.payer.fullName, phone: revealed ? e.payer.phone : null },
-      location: e.mode === 'ONLINE' ? null : {
+      origin: e.origin,
+      location: e.mode === 'ONLINE' ? null : e.request ? {
         provinceName: e.request.provinceCode ? names.provinces.get(e.request.provinceCode) : null,
         wardName: ward?.name ?? null,
         addressDetail: revealed ? e.request.addressDetail : null,
-      },
-      requestDescription: e.request.description,
+      } : { provinceName: null, wardName: null, addressDetail: revealed ? e.locationNote : null },
+      requestDescription: e.request?.description ?? null,
       schedules: e.schedules.map((s) => ({ dayOfWeek: s.dayOfWeek, startMinute: s.startMinute, durationMinutes: s.durationMinutes })),
       sessions: e.sessions,
       orders: role === 'tutor' ? (e as unknown as { orders: unknown[] }).orders : undefined,
       myReview,
       tutorReview: role === 'tutor' ? e.reviews[0] ?? null : undefined,
-      canReview: role === 'parent' && hasCompleted,
+      canReview: role === 'parent' && hasCompleted && e.origin === 'MARKETPLACE',
       disputes: e.disputes,
     };
   }

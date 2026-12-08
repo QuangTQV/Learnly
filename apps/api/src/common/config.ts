@@ -21,6 +21,10 @@ export const config = {
   get mailFrom() { return process.env.MAIL_FROM ?? 'Learnly <no-reply@learnly.vn>'; },
   get otpProvider() { return (process.env.OTP_PROVIDER ?? 'console') as 'console' | 'esms'; },
   get paymentProvider() { return (process.env.PAYMENT_PROVIDER ?? 'manual') as 'manual' | 'payos'; },
+  /** Web Push (VAPID). Tạo khóa: npx web-push generate-vapid-keys */
+  get vapidPublicKey() { return process.env.VAPID_PUBLIC_KEY || undefined; },
+  get vapidPrivateKey() { return process.env.VAPID_PRIVATE_KEY || undefined; },
+  get vapidSubject() { return process.env.VAPID_SUBJECT || 'mailto:support@learnly.vn'; },
   get isProduction() { return process.env.NODE_ENV === 'production'; },
   /** Nhà cung cấp LLM (xem modules/ai/providers.ts). */
   get aiProvider() { return process.env.AI_PROVIDER || 'anthropic'; },
