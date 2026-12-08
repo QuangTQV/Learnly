@@ -11,7 +11,8 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Cố định Ubuntu 24.04: ubuntu-latest đã lên 26.04, Playwright 1.55 chưa hỗ trợ cài Chromium trên bản này
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:
@@ -59,7 +60,7 @@ jobs:
           retention-days: 7
 
   docker:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
