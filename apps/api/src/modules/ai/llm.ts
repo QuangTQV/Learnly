@@ -13,6 +13,8 @@ export interface LlmRequest<T> {
   schema: z.ZodType<T>;
   effort: Effort;
   maxTokens?: number;
+  /** Ảnh gửi kèm (VD CV chụp bằng điện thoại). Nhà cung cấp tự chuyển sang định dạng của mình. */
+  images?: { mediaType: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string }[];
 }
 
 export interface LlmUsage { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }

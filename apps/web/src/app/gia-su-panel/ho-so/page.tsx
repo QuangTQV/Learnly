@@ -3,7 +3,7 @@ import { CheckCircle2, FileText, Trash2, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CREDENTIAL_TYPES, LABELS, TUTOR_TYPES, WeeklySlot } from '@learnly/shared';
 import { ProvinceSelect, WardMultiSelect, WeeklySlotEditor } from '@/components/domain';
-import { AiProfileWriter } from '@/components/pages/ai-helpers';
+import { AiCvImport, AiProfileWriter, CvImportOutput } from '@/components/pages/ai-helpers';
 import { TutorNav } from '@/components/pages/tutor-nav';
 import { useAuth, useCatalog } from '@/components/providers';
 import { RequireAuth } from '@/components/require-auth';
@@ -58,6 +58,8 @@ function Editor() {
   const [slots, setSlots] = useState<WeeklySlot[]>([]);
   const [wards, setWards] = useState<number[]>([]);
   const [cred, setCred] = useState({ type: 'IDENTITY', title: 'Căn cước công dân', issuer: '', issuedYear: '', score: '', files: [] as { id: string; name: string }[] });
+  const [fromCv, setFromCv] = useState(false);
+  const sAll = useSave();
   const sInfo = useSave(); const sSubj = useSave(); const sSlots = useSave(); const sAreas = useSave(); const sCred = useSave(); const sSubmit = useSave(); const sAvatar = useSave();
 
   useEffect(() => {
@@ -80,6 +82,39 @@ function Editor() {
   const editable = data.status !== 'PENDING_REVIEW';
   const allDone = data.checklist.every((c) => c.done);
 
+  // Điền từ CV: chỉ ghi đè ô có thông tin, giữ nguyên phần gia sư đã tự nhập; môn/mục tiêu thì gộp thêm
+  const applyCv = (o: CvImportOutput) => {
+    setInfo((prev) => ({
+      ...prev,
+      ...(o.headline && { headline: o.headline }),
+      ...(o.bio && { bio: o.bio }),
+      tutorType: o.tutorType,
+      ...(o.educationSummary && { educationSummary: o.educationSummary }),
+      ...(o.yearsExperience != null && { yearsExperience: o.yearsExperience }),
+      ...(o.teachesOnline != null && { teachesOnline: o.teachesOnline }),
+      ...(o.teachesOffline != null && { teachesOffline: o.teachesOffline }),
+      ...(o.provinceCode != null && { provinceCode: o.provinceCode }),
+      ...(o.gender && { gender: o.gender }),
+      ...(o.birthYear && { birthYear: o.birthYear }),
+      ...(o.suggestedHourlyRate && !data.hourlyRate && { hourlyRate: o.suggestedHourlyRate }),
+    }));
+    setSubjects((prev) => {
+      const next = { ...prev };
+      for (const x of o.subjects) next[x.subjectId] = [...new Set([...(next[x.subjectId] ?? []), ...x.gradeLevelIds])];
+      return next;
+    });
+    setGoals((prev) => [...new Set([...prev, ...o.goalTagIds])]);
+    setFromCv(true);
+  };
+  const saveAll = () => sAll.run(async () => {
+    await put<TutorMe>('/tutor/me', { ...info, birthYear: info.birthYear || null, gender: info.gender || null });
+    if (Object.keys(subjects).length) {
+      await put<TutorMe>('/tutor/me/subjects', { items: Object.entries(subjects).map(([subjectId, gradeLevelIds]) => ({ subjectId, gradeLevelIds })), goalTagIds: goals });
+    }
+    await reload();
+    setFromCv(false);
+  });
+
   const toggleGrade = (subjectId: string, gradeId: string) => {
     const cur = subjects[subjectId] ?? [];
     const next = cur.includes(gradeId) ? cur.filter((g) => g !== gradeId) : [...cur, gradeId];
@@ -95,6 +130,16 @@ function Editor() {
       <div className="space-y-5">
         {data.status === 'REJECTED' && data.reviewNote && <Alert kind="warning"><b>Cần bổ sung:</b> {data.reviewNote}</Alert>}
         {data.status === 'PENDING_REVIEW' && <Alert kind="info">Hồ sơ đang chờ duyệt — bạn vẫn có thể chỉnh lịch rảnh và thông tin cơ bản.</Alert>}
+
+        {editable && <AiCvImport onApply={applyCv} />}
+        {fromCv && (
+          <div className="sticky z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-white p-4 shadow-lg" style={{ top: '4.5rem' }}>
+            <p className="text-sm text-slate-700">Đã điền từ CV — kiểm tra các mục bên dưới.</p>
+            <Button onClick={saveAll} loading={sAll.saving}>Lưu tất cả</Button>
+            {sAll.error && <div className="w-full"><Alert>{sAll.error}</Alert></div>}
+          </div>
+        )}
+        {sAll.saved && <Alert kind="success">Đã lưu thông tin từ CV. Hãy bổ sung lịch rảnh, giấy tờ xác minh rồi gửi duyệt.</Alert>}
 
         <Section title="Ảnh đại diện" desc="Ảnh chân dung rõ mặt, nền sáng. Phụ huynh tin tưởng hơn khi thấy rõ gia sư." error={sAvatar.error}>
           <div className="flex items-center gap-4">

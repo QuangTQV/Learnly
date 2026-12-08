@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { AiFeature, Engagement, Prisma } from '@prisma/client';
 import {
-  AI_DIFFICULTY_LABELS, AI_FORMAT_LABELS, LABELS, aiLessonPlanSchema, aiWorksheetSchema, detectContactInfo, formatVnd, toVnParts,
+  AI_DIFFICULTY_LABELS, AI_FORMAT_LABELS, LABELS, aiLessonPlanSchema, aiWorksheetSchema, detectContactInfo, formatVnd, redactContacts, toVnParts,
 } from '@learnly/shared';
 import type * as z3 from 'zod';
 import type * as z from 'zod/v4';
@@ -11,7 +11,8 @@ import { badRequest, forbidden, notFound } from '../../common/errors';
 import { PrismaService } from '../../common/prisma.service';
 import { CatalogService } from '../catalog/catalog.module';
 import { NotificationsService } from '../notifications/notifications.service';
-import { Effort, LLM_PROVIDER, LlmProvider } from './llm';
+import { extractCv } from './cv-text';
+import { Effort, LLM_PROVIDER, LlmProvider, LlmRequest } from './llm';
 import * as P from './prompts';
 
 const unavailable = (message: string) => new HttpException({ message }, HttpStatus.SERVICE_UNAVAILABLE);
@@ -30,6 +31,7 @@ interface RunSpec<T> {
   prompt: string;
   schema: z.ZodType<T>;
   effort: Effort;
+  images?: LlmRequest<T>['images'];
 }
 
 @Injectable()
@@ -85,7 +87,7 @@ export class AiService {
     const base = { userId: user.id, feature: spec.feature, engagementId: spec.engagementId ?? null, title: spec.title.slice(0, 200), input: spec.input };
     let result;
     try {
-      result = await this.llm.generate({ system: spec.system, user: spec.prompt, schema: spec.schema, effort: spec.effort });
+      result = await this.llm.generate({ system: spec.system, user: spec.prompt, schema: spec.schema, effort: spec.effort, images: spec.images });
     } catch (e) {
       this.logger.error(`Gọi AI thất bại (${spec.feature}): ${(e as Error).message}`);
       await this.prisma.aiGeneration.create({ data: { ...base, status: 'FAILED', model: this.llm.model, latencyMs: Date.now() - started, error: (e as Error).message.slice(0, 1000) } });
@@ -230,6 +232,65 @@ export class AiService {
     res.output.headline = res.output.headline.trim().slice(0, 120);
     res.output.bio = res.output.bio.trim().slice(0, 3000);
     return res;
+  }
+
+  // ---------- Gia sư: tải CV lên → điền sẵn hồ sơ ----------
+
+  /**
+   * Đọc CV (PDF/Word/ảnh) và trả về gợi ý điền hồ sơ. KHÔNG tự lưu: gia sư xem lại rồi bấm lưu.
+   * File CV không được lưu lại; thông tin liên hệ được che trước khi gửi cho AI và kiểm tra lại ở đầu ra.
+   */
+  async cvImport(user: AuthUser, file: { buffer: Buffer; originalname?: string } | undefined) {
+    if (!file?.buffer?.length) throw badRequest('Chọn file CV để tải lên');
+    const content = await extractCv(file.buffer);
+    const names = await this.catalog.lookup();
+    const list = (m: Map<string | number, string>) => [...m].map(([k, v]) => `${k}: ${v}`).join('\n');
+    const prompt =
+      `Đọc CV của gia sư và điền sẵn hồ sơ.\n` +
+      P.tag('danh_muc_mon', list(names.subjects)) + P.tag('danh_muc_lop', list(names.grades)) +
+      P.tag('danh_muc_muc_tieu', list(names.goals)) + P.tag('danh_muc_tinh', list(names.provinces)) +
+      (content.kind === 'text' ? P.tag('cv', redactContacts(content.text)) : 'CV là ảnh chụp đính kèm.');
+    const res = await this.run(user, {
+      feature: 'CV_IMPORT', title: 'Điền hồ sơ từ CV',
+      input: { fileName: (file.originalname ?? '').slice(0, 120), kind: content.kind, chars: content.kind === 'text' ? content.text.length : 0 },
+      system: P.cvImportSystem, prompt, schema: P.cvImportSchema, effort: 'low',
+      images: content.kind === 'image' ? [{ mediaType: content.mediaType, base64: content.base64 }] : undefined,
+    });
+    const o = res.output;
+    if (!o.isCv) throw badRequest('File này có vẻ không phải CV. Hãy tải lên CV hoặc sơ yếu lý lịch của bạn.');
+    // Kiểm tra lại đầu ra: chỉ giữ mã danh mục hợp lệ, số liệu trong khoảng hợp lý, không lọt thông tin liên hệ
+    // Bỏ hẳn câu có thông tin liên hệ (hồ sơ công khai không nên có chữ "[đã ẩn]")
+    const leaks = (x: string) => detectContactInfo(x) || redactContacts(x) !== x;
+    const clean = (t: string, max: number) => t.split('\n')
+      .map((line) => line.split(/(?<=[.!?])\s+/).filter((sentence) => !leaks(sentence)).join(' '))
+      .join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
+    const year = new Date().getFullYear();
+    const subjects = o.subjects
+      .filter((x) => names.subjects.has(x.subjectId))
+      .map((x) => ({ subjectId: x.subjectId, gradeLevelIds: [...new Set(x.gradeLevelIds.filter((g) => names.grades.has(g)))] }))
+      .filter((x) => x.gradeLevelIds.length)
+      .slice(0, 10);
+    const rate = o.suggestedHourlyRate ? Math.round(o.suggestedHourlyRate / 10_000) * 10_000 : null;
+    return {
+      id: res.id,
+      output: {
+        headline: clean(o.headline, 120),
+        bio: clean(o.bio, 3000),
+        tutorType: o.tutorType,
+        educationSummary: clean(o.educationSummary, 200),
+        yearsExperience: o.yearsExperience != null && o.yearsExperience >= 0 && o.yearsExperience <= 50 ? o.yearsExperience : null,
+        subjects,
+        goalTagIds: o.goalTagIds.filter((g) => names.goals.has(g)).slice(0, 15),
+        teachesOnline: o.teachesOnline,
+        teachesOffline: o.teachesOffline,
+        provinceCode: o.provinceCode != null && names.provinces.has(o.provinceCode) ? o.provinceCode : null,
+        gender: o.gender,
+        birthYear: o.birthYear && o.birthYear >= 1940 && o.birthYear <= year - 16 ? o.birthYear : null,
+        suggestedHourlyRate: rate && rate >= 50_000 && rate <= 2_000_000 ? rate : null,
+        credentialsToUpload: o.credentialsToUpload.map((x) => clean(x, 160)).filter(Boolean).slice(0, 4),
+        missing: o.missing.map((x) => clean(x, 200)).filter(Boolean).slice(0, 4),
+      },
+    };
   }
 
   // ---------- Báo cáo tiến bộ (phụ huynh & gia sư) ----------

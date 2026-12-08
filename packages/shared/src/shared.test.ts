@@ -95,7 +95,7 @@ test('schema ngân hàng và hóa đơn', () => {
   assert.equal(createInvoiceSchema.safeParse({ period: '2026-13', sessionIds: [] }).success, false);
 });
 
-import { bankNameMatches, detectPrepaymentRequest, parseTutorQuery } from './index';
+import { bankNameMatches, detectPrepaymentRequest, parseTutorQuery, redactContacts, detectContactInfo as hasContact } from './index';
 
 test('bankNameMatches: không dấu, không phân biệt hoa thường', () => {
   assert.equal(bankNameMatches('NGUYEN THI LAN', 'Nguyễn  Thị Lan'), true);
@@ -158,4 +158,11 @@ test('parseTutorQuery: tỉnh, học phí, loại gia sư, gõ sai', () => {
   assert.equal(parseTutorQuery('vat lyy 12').subjectId, 'vat_ly');
   // Không đoán bừa: "tin" đứng một mình (không có lớp) không thành môn Tin học
   assert.equal(parseTutorQuery('tin cậy').subjectId, undefined);
+});
+
+test('redactContacts: che SĐT, email, link, mạng xã hội trong CV', () => {
+  const cv = 'Nguyễn Văn A\nSĐT: 0912 345 678 / +84 987.654.321\nEmail: a.nguyen@gmail.com\nZalo: 0901234567\nfacebook.com/anguyen\nhttps://linkedin.com/in/a\nĐH Sư phạm Hà Nội, GPA 3.6, 3 năm dạy Toán 9';
+  const out = redactContacts(cv);
+  assert.equal(hasContact(out), false);
+  assert.match(out, /ĐH Sư phạm Hà Nội, GPA 3\.6, 3 năm dạy Toán 9/);
 });

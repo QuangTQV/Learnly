@@ -11,6 +11,8 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import * as argon2 from 'argon2';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
@@ -59,6 +61,13 @@ class FakeLlm implements LlmProvider {
       sessionsPerWeek: 3, sessionMinutes: 75, budgetMin: 1_500_000_000, budgetMax: 204_000,
       preferredSlots: [{ dayOfWeek: 1, startMinute: 1140, endMinute: 1260 }, { dayOfWeek: 9, startMinute: 0, endMinute: 60 }, { dayOfWeek: 3, startMinute: 1200, endMinute: 1210 }],
       tutorGenderPref: null, description: 'Liên hệ 0912 345 678 nhé', missing: ['Con học trường nào?'],
+    };
+    if (system === P.cvImportSystem) return {
+      isCv: true, headline: 'Gia sư Toán THCS – ôn thi vào 10', bio: 'Tôi là sinh viên Sư phạm Toán. Liên hệ 0912 345 678.',
+      tutorType: 'UNIVERSITY_STUDENT', educationSummary: 'SV năm 4 ĐH Sư phạm Hà Nội', yearsExperience: 99,
+      subjects: [{ subjectId: 'toan', gradeLevelIds: ['lop_8', 'lop_9', 'lop_99'] }, { subjectId: 'mon_bia', gradeLevelIds: ['lop_9'] }],
+      goalTagIds: ['on_thi_vao_10', 'khong_co'], teachesOnline: true, teachesOffline: null, provinceCode: 1, gender: 'FEMALE', birthYear: 2003,
+      suggestedHourlyRate: 183_000, credentialsToUpload: ['Thẻ sinh viên ĐH Sư phạm Hà Nội'], missing: ['Lịch rảnh'],
     };
     throw new Error('unknown feature');
   }
@@ -246,6 +255,31 @@ describe('Tính năng AI', () => {
     const statuses = (await prisma.aiGeneration.findMany({ where: { feature: 'REQUEST_ASSIST', status: { not: 'SUCCEEDED' } } })).map((g) => g.status).sort();
     expect(statuses).toEqual(['FAILED', 'REFUSED']);
     expect((await stranger.get('/api/ai/status')).body.used).toBe(used + 1); // chỉ lượt bị từ chối được tính
+  });
+
+  it('tải CV lên: đọc chữ trong PDF, che liên hệ trước khi gửi AI, hậu kiểm kết quả, không tự lưu', async () => {
+    const pdf = readFileSync(join(__dirname, 'fixtures/cv-mau.pdf'));
+    await parent.post('/api/ai/cv-import').attach('file', pdf, 'cv.pdf').expect(403); // chỉ gia sư
+    const res = await tutor.post('/api/ai/cv-import').attach('file', pdf, 'cv.pdf').expect(201);
+    const sent = llm.calls[llm.calls.length - 1];
+    expect(sent.user).toContain('ĐH Sư phạm Hà Nội'); // chữ trong PDF đã được đọc
+    expect(sent.user).not.toMatch(/0912\s?345\s?678|thutrang\.nguyen03@gmail\.com|facebook\.com/); // liên hệ bị che
+    const o = res.body.output;
+    expect(o.bio).toBe('Tôi là sinh viên Sư phạm Toán.'); // câu AI để lọt SĐT bị bỏ
+    expect(o.yearsExperience).toBeNull();
+    expect(o.subjects).toEqual([{ subjectId: 'toan', gradeLevelIds: ['lop_8', 'lop_9'] }]);
+    expect(o.goalTagIds).toEqual(['on_thi_vao_10']);
+    expect(o.suggestedHourlyRate).toBe(180_000);
+    const profile = await prisma.tutorProfile.findUniqueOrThrow({ where: { userId: tutorId } });
+    expect(profile.headline).not.toBe('Gia sư Toán THCS – ôn thi vào 10'); // chỉ gợi ý, gia sư tự bấm lưu
+
+    // Ảnh chụp CV gửi thẳng cho model đọc
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+    await tutor.post('/api/ai/cv-import').attach('file', png, 'cv.png').expect(201);
+    expect(llm.calls[llm.calls.length - 1].images?.[0].mediaType).toBe('image/png');
+    // File khác loại bị từ chối, không tốn lượt AI
+    const bad = await tutor.post('/api/ai/cv-import').attach('file', Buffer.from('xin chào, đây là file text'), 'cv.pdf').expect(400);
+    expect(bad.body.message).toContain('PDF, Word');
   });
 
   it('hạn mức mỗi ngày và trần ngân sách tháng', async () => {

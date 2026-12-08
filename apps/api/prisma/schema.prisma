@@ -866,6 +866,7 @@ enum AiFeature {
   PROFILE_WRITER // gia sư: viết tiêu đề + giới thiệu hồ sơ
   PROGRESS_REPORT // phụ huynh/gia sư: báo cáo tiến bộ từ nhật ký buổi học
   REQUEST_ASSIST // phụ huynh: mô tả tự do → điền sẵn yêu cầu tìm gia sư
+  CV_IMPORT // gia sư: tải CV lên → điền sẵn hồ sơ
 }
 
 enum AiStatus {

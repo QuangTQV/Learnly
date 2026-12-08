@@ -105,7 +105,15 @@ export class AzureOpenAiProvider implements LlmProvider {
       // Với model suy luận, giới hạn này gồm cả token suy luận
       max_completion_tokens: req.maxTokens ?? 32000,
       ...(this.reasoning ? { reasoning_effort: EFFORT[req.effort] } : {}),
-      messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }],
+      messages: [
+        { role: 'system', content: req.system },
+        {
+          role: 'user',
+          content: req.images?.length
+            ? [...req.images.map((i) => ({ type: 'image_url' as const, image_url: { url: `data:${i.mediaType};base64,${i.base64}` } })), { type: 'text' as const, text: req.user }]
+            : req.user,
+        },
+      ],
       response_format: { type: 'json_schema', json_schema: { name: 'output', strict: true, schema: toStrictJsonSchema(req.schema) } },
     });
     // prompt_tokens đã gồm phần đọc từ cache; tách ra để tính giá đúng

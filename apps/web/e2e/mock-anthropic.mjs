@@ -26,6 +26,14 @@ const outputs = [
     budgetMin: 180000, budgetMax: 220000, preferredSlots: [{ dayOfWeek: 2, startMinute: 1140, endMinute: 1260 }, { dayOfWeek: 4, startMinute: 1140, endMinute: 1260 }],
     tutorGenderPref: 'FEMALE', description: 'Con học lớp 9, yếu phần hình học, cần ôn thi vào lớp 10 công lập. Mong gia sư kiên nhẫn.', missing: [],
   }],
+  ['đọc CV / sơ yếu lý lịch', {
+    isCv: true, headline: 'Gia sư Toán THCS từ CV – ôn thi vào 10, kèm học sinh mất gốc',
+    bio: 'Tôi là sinh viên năm 4 ĐH Sư phạm Hà Nội, khoa Toán – Tin. '.repeat(4).trim(), tutorType: 'UNIVERSITY_STUDENT',
+    educationSummary: 'SV năm 4 ĐH Sư phạm Hà Nội – Toán Tin', yearsExperience: 3,
+    subjects: [{ subjectId: 'toan', gradeLevelIds: ['lop_8', 'lop_9'] }], goalTagIds: ['on_thi_vao_10'],
+    teachesOnline: true, teachesOffline: null, provinceCode: null, gender: null, birthYear: null, suggestedHourlyRate: 180000,
+    credentialsToUpload: ['Thẻ sinh viên ĐH Sư phạm Hà Nội'], missing: ['Lịch rảnh trong tuần'],
+  }],
 ];
 
 export function startMockAnthropic(port) {

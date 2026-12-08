@@ -1,10 +1,10 @@
 'use client';
-import { Sparkles, X } from 'lucide-react';
+import { FileUp, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ProfileWriterOutput, RequestAssistOutput, SessionNoteOutput } from '@learnly/shared';
 import { AiDisclaimer, AiQuota, useAiStatus } from '../ai';
 import { Alert, Button } from '../ui';
-import { post } from '@/lib/api';
+import { api, post } from '@/lib/api';
 
 /** Khung AI gọn nhẹ, mở ra khi người dùng cần — không chen vào luồng chính. */
 function AiPanel({ title, desc, open, setOpen, children }: { title: string; desc: string; open: boolean; setOpen: (v: boolean) => void; children: React.ReactNode }) {
@@ -123,5 +123,59 @@ export function AiRequestAssist({ onApply }: { onApply: (o: RequestAssistOutput)
         )}
       </div>
     </AiPanel>
+  );
+}
+
+export interface CvImportOutput {
+  headline: string; bio: string; tutorType: string; educationSummary: string; yearsExperience: number | null;
+  subjects: { subjectId: string; gradeLevelIds: string[] }[]; goalTagIds: string[];
+  teachesOnline: boolean | null; teachesOffline: boolean | null; provinceCode: number | null;
+  gender: 'MALE' | 'FEMALE' | null; birthYear: number | null; suggestedHourlyRate: number | null;
+  credentialsToUpload: string[]; missing: string[];
+}
+
+/** Gia sư: tải CV (PDF/Word/ảnh) → AI điền sẵn hồ sơ. File không được lưu lại. */
+export function AiCvImport({ onApply }: { onApply: (o: CvImportOutput) => void }) {
+  const status = useAiStatus();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<CvImportOutput | null>(null);
+  if (status.data && !status.data.enabled) return null;
+  const upload = async (file: File) => {
+    setPending(true); setError(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await api<{ output: CvImportOutput }>('/ai/cv-import', { method: 'POST', body: form });
+      setResult(res.output);
+      onApply(res.output);
+    } catch (e) { setError((e as Error).message); } finally { setPending(false); status.reload(); }
+  };
+  return (
+    <section className="rounded-2xl border border-violet-200 bg-violet-50/60 p-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="flex items-center gap-2 font-semibold text-violet-900"><Sparkles className="h-4 w-4" /> Có sẵn CV? Tải lên, Learnly điền hồ sơ giúp bạn</p>
+          <p className="mt-1 text-sm text-violet-800">PDF, Word hoặc ảnh chụp. Learnly không lưu file CV; số điện thoại, email được che trước khi AI đọc.</p>
+        </div>
+        <label className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-800 ${pending || status.data?.remaining === 0 ? 'pointer-events-none opacity-60' : ''}`}>
+          <FileUp className="h-4 w-4" /> {pending ? 'Đang đọc CV…' : result ? 'Tải CV khác' : 'Tải CV lên'}
+          <input type="file" className="hidden" aria-label="Tải CV lên" disabled={pending}
+            accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(f); }} />
+        </label>
+      </div>
+      {pending && <p className="mt-3 text-sm text-violet-800">Đang đọc CV và điền hồ sơ, mất khoảng 10 giây…</p>}
+      <div className="mt-3 empty:hidden"><AiQuota status={status.data} /></div>
+      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+      {result && (
+        <div className="mt-4 space-y-3 rounded-xl bg-white p-4 text-sm">
+          <Alert kind="success">Đã điền sẵn thông tin giới thiệu, môn & cấp lớp từ CV. Đọc lại, sửa nếu cần rồi bấm <b>Lưu tất cả</b>.</Alert>
+          {result.credentialsToUpload.length > 0 && <div><p className="font-medium">Nên tải lên ở mục Giấy tờ xác minh:</p><ul className="mt-1 list-disc pl-5 text-slate-700">{result.credentialsToUpload.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+          {result.missing.length > 0 && <div><p className="font-medium">CV chưa có, bạn nên tự bổ sung:</p><ul className="mt-1 list-disc pl-5 text-slate-700">{result.missing.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+          <AiDisclaimer />
+        </div>
+      )}
+    </section>
   );
 }

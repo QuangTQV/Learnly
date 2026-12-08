@@ -75,6 +75,18 @@ export function detectContactInfo(text: string): boolean {
   );
 }
 
+/**
+ * Che thông tin liên hệ trước khi gửi văn bản (VD nội dung CV) cho AI: số điện thoại, email, đường link, mạng xã hội.
+ * Không cần hoàn hảo — đầu ra của AI vẫn được kiểm tra lại bằng detectContactInfo.
+ */
+export function redactContacts(text: string): string {
+  return text
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[đã ẩn]')
+    .replace(/(https?:\/\/|www\.)\S+/gi, '[đã ẩn]')
+    .replace(/\b(zalo|facebook|fb|skype|telegram|linkedin)\b\s*[:\-]?\s*\S*/gi, '[đã ẩn]')
+    .replace(/(\+?84|0)[\s.\-]?\d{2,3}[\s.\-]?\d{3}[\s.\-]?\d{3,4}/g, '[đã ẩn]');
+}
+
 // ---------- Hiểu câu tìm kiếm tự nhiên ----------
 // VD "toán lớp 11, yếu phần hình học không gian" → môn Toán, Lớp 11, còn lại "hinh hoc khong gian" để xếp hạng.
 

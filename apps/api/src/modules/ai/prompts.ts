@@ -152,3 +152,43 @@ export function tag(name: string, value: string | number | null | undefined) {
 }
 
 export type WorksheetLike = z.infer<typeof worksheetSchema>;
+
+// ---------- Tải CV lên → điền sẵn hồ sơ gia sư ----------
+export const cvImportSystem = `${BASE}
+
+Nhiệm vụ: đọc CV / sơ yếu lý lịch của một gia sư (văn bản trong <cv> hoặc ảnh chụp đính kèm) và điền sẵn hồ sơ gia sư trên Learnly.
+- "isCv": false nếu tài liệu rõ ràng không phải CV/sơ yếu lý lịch/giới thiệu bản thân (VD hóa đơn, bài báo); khi đó các trường khác để trống/null.
+- CHỈ dùng thông tin có trong tài liệu. TUYỆT ĐỐI không bịa trường học, số năm kinh nghiệm, thành tích, điểm số, chứng chỉ. Không chắc thì để null/mảng rỗng.
+- Không đưa số điện thoại, email, mạng xã hội, địa chỉ nhà vào bất kỳ trường nào (phần này đã được che bằng "[đã ẩn]").
+- "headline": 1 câu 30–110 ký tự nêu môn/đối tượng/điểm mạnh nổi bật.
+- "bio": 120–220 từ, ngôi thứ nhất, 2–4 đoạn: học vấn/kinh nghiệm, dạy ai và dạy gì, phương pháp (chỉ khi CV có nói), kết quả (chỉ khi CV có), cam kết. Xuống dòng bằng ký tự xuống dòng.
+- "tutorType": UNIVERSITY_STUDENT (đang là sinh viên), TEACHER (đang/đã là giáo viên ở trường), PROFESSIONAL (người đi làm, chuyên gia, thạc sĩ/tiến sĩ không dạy ở trường), OTHER.
+- "educationSummary": 1 dòng ≤ 120 ký tự, VD "SV năm 3 ĐH Sư phạm Hà Nội – Sư phạm Toán" hoặc "Giáo viên Toán THCS, Cử nhân ĐH Sư phạm Huế".
+- "yearsExperience": số năm kinh nghiệm dạy/kèm học (làm tròn xuống); null nếu CV không cho biết.
+- "subjects": môn và lớp có thể dạy, chỉ dùng mã trong <danh_muc_mon> và <danh_muc_lop>. Suy luận hợp lý từ chuyên ngành/kinh nghiệm (VD sinh viên sư phạm Toán → Toán lớp 6–12; IELTS 7.5 → Tiếng Anh lớp 6–12 và người đi làm), nhưng không thêm môn không liên quan.
+- "goalTagIds": thế mạnh, chỉ dùng mã trong <danh_muc_muc_tieu>, chỉ khi CV có dấu hiệu rõ.
+- "teachesOnline" / "teachesOffline": true chỉ khi CV nói rõ có dạy online / dạy trực tiếp tại nhà học sinh; còn lại null. Phần "bio" cũng không được nhắc hình thức dạy mà CV không nói.
+- "provinceCode": tỉnh/thành đang sống/dạy theo <danh_muc_tinh> (sau sáp nhập 2025; quy tỉnh cũ về tỉnh mới); null nếu không rõ.
+- "gender" và "birthYear": chỉ khi CV ghi rõ; nếu không thì null.
+- "suggestedHourlyRate": học phí gợi ý (đ/giờ, bội số của 10.000) theo mặt bằng thành phố lớn: sinh viên 120.000–250.000, giáo viên 250.000–500.000, chuyên gia/IELTS cao 300.000–600.000; điều chỉnh theo kinh nghiệm.
+- "credentialsToUpload": 1–4 giấy tờ nên tải lên để Learnly xác minh, dựa trên những gì CV nhắc tới (VD "Bằng cử nhân Sư phạm Toán", "Chứng chỉ IELTS 7.5", "Thẻ sinh viên ĐH Bách khoa").
+- "missing": 1–4 thông tin quan trọng CV chưa có mà gia sư nên tự bổ sung (VD lịch rảnh, khu vực dạy tại nhà, thành tích học sinh cũ).`;
+
+export const cvImportSchema = z.object({
+  isCv: z.boolean(),
+  headline: z.string(),
+  bio: z.string(),
+  tutorType: z.enum(['UNIVERSITY_STUDENT', 'TEACHER', 'PROFESSIONAL', 'OTHER']),
+  educationSummary: z.string(),
+  yearsExperience: z.number().int().nullable(),
+  subjects: z.array(z.object({ subjectId: z.string(), gradeLevelIds: z.array(z.string()) })),
+  goalTagIds: z.array(z.string()),
+  teachesOnline: z.boolean().nullable(),
+  teachesOffline: z.boolean().nullable(),
+  provinceCode: z.number().int().nullable(),
+  gender: z.enum(['MALE', 'FEMALE']).nullable(),
+  birthYear: z.number().int().nullable(),
+  suggestedHourlyRate: z.number().int().nullable(),
+  credentialsToUpload: z.array(z.string()),
+  missing: z.array(z.string()),
+});

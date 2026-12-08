@@ -428,3 +428,16 @@ test('chat với Learnly: phụ huynh hỏi, admin trả lời trong trang Hỗ 
   await parentCtx.close();
   await adminCtx.close();
 });
+
+test('gia sư tải CV lên: hệ thống điền sẵn hồ sơ, gia sư xem lại rồi lưu', async ({ page }) => {
+  await login(page, TUTOR_PHONE, /\/gia-su-panel/);
+  await page.goto('/gia-su-panel/ho-so');
+  await page.getByLabel('Tải CV lên').setInputFiles(`${process.cwd()}/../api/test/fixtures/cv-mau.pdf`);
+  await expect(page.getByText('Đã điền sẵn thông tin giới thiệu')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Thẻ sinh viên ĐH Sư phạm Hà Nội')).toBeVisible();
+  await expect(page.getByLabel('Tiêu đề hồ sơ')).toHaveValue('Gia sư Toán THCS từ CV – ôn thi vào 10, kèm học sinh mất gốc');
+  await page.getByRole('button', { name: 'Lưu tất cả' }).click();
+  await expect(page.getByText('Đã lưu thông tin từ CV')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Tiêu đề hồ sơ')).toHaveValue('Gia sư Toán THCS từ CV – ôn thi vào 10, kèm học sinh mất gốc');
+});

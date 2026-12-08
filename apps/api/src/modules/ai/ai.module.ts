@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Module, Param, ParseUUIDPipe, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { CV_MAX_BYTES } from './cv-text';
 import {
   aiLessonPlanSchema, aiProfileWriterSchema, aiRequestAssistSchema, aiSessionNoteSchema, aiShareSchema, aiWorksheetSchema,
 } from '@learnly/shared';
@@ -33,6 +35,11 @@ export class AiController {
 
   @Roles('TUTOR') @Throttle(AI_THROTTLE) @Post('profile-writer')
   profileWriter(@CurrentUser() user: AuthUser, @Body(new ZodPipe(aiProfileWriterSchema)) body: z.infer<typeof aiProfileWriterSchema>) { return this.ai.profileWriter(user, body); }
+
+  /** Tải CV lên (PDF/Word/ảnh) → gợi ý điền hồ sơ; file không được lưu lại. */
+  @Roles('TUTOR') @Throttle(AI_THROTTLE) @Post('cv-import')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: CV_MAX_BYTES } }))
+  cvImport(@CurrentUser() user: AuthUser, @UploadedFile() file: Express.Multer.File | undefined) { return this.ai.cvImport(user, file); }
 
   @Roles('PARENT', 'STUDENT') @Throttle(AI_THROTTLE) @Post('request-assist')
   requestAssist(@CurrentUser() user: AuthUser, @Body(new ZodPipe(aiRequestAssistSchema)) body: z.infer<typeof aiRequestAssistSchema>) { return this.ai.requestAssist(user, body); }

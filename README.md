@@ -146,6 +146,7 @@ Nhà cung cấp hiện có:
 | Gia sư | **Phiếu bài tập kèm đáp án và lời giải**. In được, gửi cho lớp; phụ huynh và học sinh chỉ thấy đề | `/gia-su-panel/tro-ly-ai`, trang lớp học |
 | Gia sư | **Viết nhận xét buổi học** gửi phụ huynh, từ vài ghi chú nhanh | Hộp thoại "Ghi nhận buổi học" |
 | Gia sư | **Viết tiêu đề và phần giới thiệu hồ sơ**. Không bịa thành tích, gợi ý thông tin nên bổ sung | `/gia-su-panel/ho-so` |
+| Gia sư | **Tải CV lên, tự điền hồ sơ** (PDF, Word hoặc ảnh chụp): tiêu đề, giới thiệu, học vấn, kinh nghiệm, môn và lớp, khu vực, học phí gợi ý, giấy tờ nên tải để xác minh. File CV không được lưu; SĐT/email/link bị che trước khi gửi AI, câu nào trong kết quả còn thông tin liên hệ bị bỏ. Chỉ điền sẵn, gia sư bấm "Lưu tất cả" mới lưu. PDF được đọc trong một tiến trình con có giới hạn thời gian và bộ nhớ | `/gia-su-panel/ho-so` |
 | Phụ huynh và gia sư | **Báo cáo tiến bộ**: tổng hợp từ nhận xét các buổi học. Chỉ tạo lại khi có buổi học mới, để không tốn phí thừa | Trang lớp học |
 | Phụ huynh | **Mô tả nhu cầu bằng lời, AI điền sẵn biểu mẫu tìm gia sư** (môn, lớp, lịch, ngân sách). Mặc định thu gọn thành một dòng, bấm để mở | `/phu-huynh/dang-yeu-cau` |
 
